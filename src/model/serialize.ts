@@ -45,7 +45,28 @@ export function parse(text: string): Project {
   }
   if (!Array.isArray(raw.docs) || raw.docs.length === 0) throw new ProjectFileError('invalid');
   const hidden = Array.isArray(raw.hiddenColors) ? raw.hiddenColors.filter((c): c is string => typeof c === 'string' && /^#[0-9A-F]{6}$/.test(c)) : [];
-  return { version: PROJECT_VERSION, title: String(raw.title ?? ''), docs: raw.docs.map(parseDoc), ...(hidden.length ? { hiddenColors: hidden } : {}) };
+  return {
+    version: PROJECT_VERSION,
+    title: String(raw.title ?? ''),
+    docs: raw.docs.map(parseDoc),
+    ...(hidden.length ? { hiddenColors: hidden } : {}),
+    ...(raw.contentLang === 'fr' || raw.contentLang === 'en' ? { contentLang: raw.contentLang } : {}),
+    ...parseTranslations(raw.translations),
+  };
+}
+
+/** The translation memory: string to string, per language. */
+function parseTranslations(input: unknown): Pick<Project, 'translations'> {
+  if (!isObject(input)) return {};
+  const out: NonNullable<Project['translations']> = {};
+  for (const lang of ['fr', 'en'] as const) {
+    const table = input[lang];
+    if (!isObject(table)) continue;
+    const kept: Record<string, string> = {};
+    for (const [k, v] of Object.entries(table)) if (typeof v === 'string') kept[k] = v;
+    out[lang] = kept;
+  }
+  return Object.keys(out).length ? { translations: out } : {};
 }
 
 function parseDoc(raw: unknown): ProjectDoc {

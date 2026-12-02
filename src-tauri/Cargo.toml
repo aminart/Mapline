@@ -26,6 +26,8 @@ tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-clipboard-manager = "2"
+# Content translation (DeepL), see translation.rs.
+ureq = { version = "2.12", features = ["json"] }
 
 # The screen colour picker (pick_screen_color) uses AppKit's NSColorSampler.
 [target.'cfg(target_os = "macos")'.dependencies]

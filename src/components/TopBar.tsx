@@ -13,6 +13,8 @@ import { AboutDialog } from './About';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { cls } from './cls';
 import { hasNotes, useWhatsNew } from '../lib/whatsNew';
+import { saveTranslationKey, setTranslateOn, useTranslation } from '../lib/contentTranslation';
+import { isDesktop } from '../lib/fileio';
 
 export function TopBar() {
   const t = useT();
@@ -225,6 +227,67 @@ function LangSwitch() {
           </button>
         ))}
       </div>
+      <ContentTranslation />
+    </div>
+  );
+}
+
+/** Translating the project's texts too, with the DeepL key it needs. */
+function ContentTranslation() {
+  const t = useT();
+  const { on, hasKey, error } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  const [key, setKey] = useState('');
+  if (!isDesktop && !window.__maplineTranslate) return null;
+  const saveKey = async (value: string) => {
+    await saveTranslationKey(value);
+    setKey('');
+    setEditing(false);
+  };
+  return (
+    <div className="content-translation">
+      <label className="check-row">
+        <input type="checkbox" checked={on} onChange={(e) => setTranslateOn(e.target.checked)} />
+        {t('translate.content')}
+      </label>
+      {on && isDesktop && (
+        <div className="translation-key">
+          <span className="translation-key-label">{t('translate.key')}</span>
+          {hasKey && !editing ? (
+            <span className="translation-key-row">
+              <span className="translation-key-saved">{t('translate.keySaved')}</span>
+              <button className="text-btn" onClick={() => setEditing(true)}>{t('translate.keyChange')}</button>
+              <button className="text-btn" onClick={() => void saveKey('')}>{t('translate.keyRemove')}</button>
+            </span>
+          ) : (
+            <form
+              className="translation-key-row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (key.trim()) void saveKey(key);
+              }}
+            >
+              <input
+                className="text-field"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={key}
+                placeholder={t('translate.keyPlaceholder')}
+                aria-label={t('translate.key')}
+                onChange={(e) => setKey(e.target.value)}
+              />
+              <button className="btn btn-sm" type="submit" disabled={!key.trim()}>{t('translate.keySave')}</button>
+            </form>
+          )}
+          <p className="translation-key-hint">{t('translate.keyHint')}</p>
+        </div>
+      )}
+      {error && (
+        <p className="translation-error" role="alert">
+          {t(`translate.err.${error}`)}
+        </p>
+      )}
     </div>
   );
 }

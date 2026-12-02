@@ -438,6 +438,10 @@ export interface Project {
   docs: ProjectDoc[];
   /** Colours taken off the "used colours" shortcuts (#RRGGBB); what they colour keeps them. */
   hiddenColors?: string[];
+  /** The language its texts are written in, once they have been translated. */
+  contentLang?: 'fr' | 'en';
+  /** Per language: the text to show for each text of the other language; see model/translate. */
+  translations?: Partial<Record<'fr' | 'en', Record<string, string>>>;
 }
 
 export type BoxKind = 'obj' | 'phase' | 'step' | 'scene' | 'persona' | 'act' | 'info' | 'identity' | 'block' | 'node';

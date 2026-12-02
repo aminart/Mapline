@@ -26,6 +26,7 @@ import { Board } from './components/Board';
 import { NewFlowDialog, NewMapDialog, NewProjectDialog, StartScreen } from './components/Templates';
 import { WhatsNew } from './components/WhatsNew';
 import { BusyOverlay } from './components/BusyOverlay';
+import { useContentTranslation } from './lib/useContentTranslation';
 import { CommentsPanel } from './components/CommentsPanel';
 import { ExportDialog } from './components/ExportDialog';
 import { PresentationBar, fitToWindow, presentGo, startPresentation, stopPresentation } from './components/Presentation';
@@ -173,6 +174,7 @@ export function App() {
     document.documentElement.lang = lang;
   }, [lang]);
 
+  useContentTranslation();
   useEffect(() => installCardClipboard(), []);
   useEffect(() => installMultiSelect(), []);
 

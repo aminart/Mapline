@@ -828,3 +828,55 @@
   padding: 0 8px;
   font-size: 13px;
 }
+
+/* Traduction du contenu, sous le choix de la langue. */
+.content-translation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.content-translation .check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.content-translation .check-row input {
+  margin: 0;
+}
+.translation-key {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.translation-key-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.translation-key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.translation-key-row .text-field {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.translation-key-saved {
+  flex: 1;
+  color: var(--ink-2);
+}
+.translation-key-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.translation-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}

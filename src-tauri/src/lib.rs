@@ -6,6 +6,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 mod color_sampler;
 mod safe_save;
+mod translation;
 
 const QUIT_MENU_ID: &str = "quit";
 
@@ -46,13 +47,44 @@ async fn pick_screen_color<R: Runtime>(app: AppHandle<R>) -> Result<Option<Strin
     color_sampler::pick(app).await
 }
 
+fn config_dir<R: Runtime>(app: &AppHandle<R>) -> Result<std::path::PathBuf, String> {
+    app.path().app_config_dir().map_err(|e| e.to_string())
+}
+
+/// Whether a translation key has been given: see `translation`.
+#[tauri::command]
+fn translation_key_set<R: Runtime>(app: AppHandle<R>) -> Result<bool, String> {
+    Ok(translation::has_key(config_dir(&app)?))
+}
+
+/// Keeps the translation key, or forgets it when empty.
+#[tauri::command]
+fn set_translation_key<R: Runtime>(app: AppHandle<R>, key: String) -> Result<(), String> {
+    translation::set_key(config_dir(&app)?, &key)
+}
+
+/// Translates a project's texts into `to` ("fr" or "en"), in order.
+#[tauri::command]
+async fn translate_texts<R: Runtime>(app: AppHandle<R>, texts: Vec<String>, to: String) -> Result<Vec<String>, String> {
+    let dir = config_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || translation::translate(dir, texts, &to))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![save_project_file, pick_screen_color])
+        .invoke_handler(tauri::generate_handler![
+            save_project_file,
+            pick_screen_color,
+            translation_key_set,
+            set_translation_key,
+            translate_texts
+        ])
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
