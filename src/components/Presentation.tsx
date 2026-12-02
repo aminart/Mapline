@@ -3,10 +3,10 @@
 
 import { useEffect } from 'react';
 import { activeFlow, activeMap, useMap, useStore, useT } from '../store';
-import { flowColumns } from '../model/flow';
+import { flowColumns, flowStepName } from '../model/flow';
 import { normalizePhases, phaseIndexOf } from '../model/ops';
 import { findDoc } from '../model/project';
-import type { Flow, Project } from '../model/types';
+import type { Project } from '../model/types';
 import { docLabel } from '../actions';
 import { boardRef } from './Board';
 import { isDesktop } from '../lib/fileio';
@@ -270,13 +270,6 @@ export function PresentationFocus() {
   const dim = `.board.presenting [data-step]:not([data-step="${stepId}"])`;
   const hide = `.board.presenting [data-link-steps]:not([data-link-steps~="${stepId}"])`;
   return <style>{`${dim} { opacity: 0.18; } ${hide} { opacity: 0; }`}</style>;
-}
-
-/** What a flow's column says: its first card with text, top to bottom. */
-function flowStepName(flow: Flow | null | undefined, col: number): string {
-  const cards = (flow?.nodes ?? []).filter((n) => n.col === col && n.text.trim()).sort((a, b) => a.row - b.row);
-  const text = cards[0]?.text.trim().split('\n')[0] ?? '';
-  return text.length > 80 ? `${text.slice(0, 79)}…` : text;
 }
 
 /**

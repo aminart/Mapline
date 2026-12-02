@@ -12,7 +12,7 @@ import type { MessageKey } from '../i18n';
 import { cls } from './cls';
 
 const OPTIONS_KEY = 'mapline:export';
-const FORMATS: ExportFormat[] = ['png', 'jpeg', 'pdf', 'pptx', 'csv'];
+const FORMATS: ExportFormat[] = ['png', 'jpeg', 'pdf', 'pptx', 'html', 'csv'];
 const SCALES = [1, 2, 3];
 
 const DEFAULTS: ExportOptions = { format: 'png', scale: 2, transparent: false, storyboard: true, info: true, pdfLayout: 'a4', overview: true, notes: true, slides: 'project', slidePhases: true, slideMode: 'edit', sitemapPages: 'branches' };
@@ -218,6 +218,7 @@ export function ExportDialog() {
                 <span>{t('export.slidePhases')}</span>
               </label>
             )}
+            {shown.format === 'html' && <p className="muted-sm export-note">{t('export.html.note')}</p>}
             {shown.format === 'pdf' && shown.pdfLayout !== 'single' && (
               <label className="toggle toggle-inline">
                 <input type="checkbox" checked={opts.overview} onChange={(e) => update({ overview: e.target.checked })} />
@@ -253,7 +254,7 @@ export function ExportDialog() {
           <button className="btn" onClick={() => setOpen(false)}>
             {t('new.cancel')}
           </button>
-          {isImage && shown.format !== 'pptx' && (
+          {isImage && shown.format !== 'pptx' && shown.format !== 'html' && (
             <button className="btn" disabled={busy} onClick={onCopy}>
               {t('export.copy')}
             </button>

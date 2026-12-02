@@ -27,6 +27,13 @@ export function flowColumns(flow: Flow): number[] {
   return [...new Set(flow.nodes.map((n) => n.col))].sort((a, b) => a - b);
 }
 
+/** What a flow's column says: its first card with text, top to bottom. */
+export function flowStepName(flow: Flow | null | undefined, col: number): string {
+  const cards = (flow?.nodes ?? []).filter((n) => n.col === col && n.text.trim()).sort((a, b) => a.row - b.row);
+  const text = cards[0]?.text.trim().split('\n')[0] ?? '';
+  return text.length > 80 ? `${text.slice(0, 79)}…` : text;
+}
+
 /** Makes room: every card from column `at` on moves one column right. */
 export function insertColumn(flow: Flow, at: number): Flow {
   return { ...flow, nodes: flow.nodes.map((n) => (n.col >= at ? { ...n, col: n.col + 1 } : n)) };

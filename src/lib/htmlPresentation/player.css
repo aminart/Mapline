@@ -1,0 +1,213 @@
+/* Mapline Copyright (C) 2026 Albane Minart
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* The presentation, exported as one HTML page: the same look as in the app. */
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  font-family: 'Roboto', Arial, system-ui, sans-serif;
+  color: #191b20;
+  background-color: #f5f6f9;
+  background-image: radial-gradient(#c9cdd9 1px, transparent 1px);
+  background-size: 20px 20px;
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+}
+.doc {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.doc.is-moving {
+  transition: transform 0.5s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+.doc img,
+.doc .piece,
+.doc svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.doc .layer,
+.doc .piece,
+.doc .arrow,
+.doc .label {
+  transition: opacity 0.3s, visibility 0.3s;
+}
+.doc .piece {
+  background-repeat: no-repeat;
+}
+.doc svg {
+  overflow: visible;
+  pointer-events: none;
+}
+.is-off {
+  opacity: 0;
+  visibility: hidden;
+}
+.is-faded {
+  opacity: 0.4;
+}
+.label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: 160px;
+  padding: 2px 8px;
+  border: 1px solid;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.present-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: #191b20;
+  color: #fff;
+  box-shadow: 0 12px 40px rgba(20, 24, 32, 0.35);
+}
+.present-btn {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.present-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+}
+.present-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.present-btn:focus-visible,
+.present-flow:focus-visible {
+  outline: 2px solid #8fa7ff;
+  outline-offset: 2px;
+}
+.present-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  max-width: 460px;
+  padding: 0 6px;
+}
+.present-kicker {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #b9bfca;
+}
+.present-name {
+  font-size: 17px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.present-flows {
+  display: contents;
+}
+.present-flow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.present-flow:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+.present-hint {
+  font-size: 12px;
+  color: #b9bfca;
+  white-space: nowrap;
+}
+
+/* A phone or a narrow window: the buttons and title on one row, the flows under them. */
+@media (max-width: 760px) {
+  .present-bar {
+    bottom: 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+    width: calc(100vw - 24px);
+  }
+  .present-title {
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 0;
+  }
+  .present-name {
+    font-size: 15px;
+  }
+  .present-hint {
+    display: none;
+  }
+  .present-flow {
+    order: 10;
+    flex: 1 1 100%;
+    justify-content: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media print {
+  .present-bar {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc.is-moving,
+  .doc .layer,
+  .doc .piece,
+  .doc .arrow,
+  .doc .label {
+    transition: none;
+  }
+}

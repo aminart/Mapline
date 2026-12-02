@@ -21,7 +21,10 @@ import type { Id, MissionMapDoc, Project, Sitemap } from './model/types';
 import { withLinksKept } from './model/links';
 import { uid } from './model/ops';
 import { makeTarget } from './model/states';
-import { collectNotes } from './model/ops';
+import { collectNotes, normalizePhases, phaseIndexOf } from './model/ops';
+import { flowColumns, flowStepName } from './model/flow';
+import { flowsDetailing } from './model/links';
+import { boundsOf, captureForHtml, presentationHtml, type HtmlDoc } from './lib/exportHtml';
 
 function report(err: unknown) {
   if (err instanceof ProjectFileError) window.alert(t(err.reason === 'newer' ? 'file.newer' : 'file.invalid'));
@@ -319,6 +322,11 @@ async function exportNow(opts: ExportOptions): Promise<boolean> {
       await saveExport(new Blob([csv], { type: 'text/csv;charset=utf-8' }), title, 'csv', t('file.csv'));
       return true;
     }
+    if (opts.format === 'html') {
+      const html = await renderPresentationHtml(opts);
+      await saveExport(new Blob([html], { type: 'text/html;charset=utf-8' }), projectTitle, 'html', t('file.html'));
+      return true;
+    }
     if (opts.format === 'pptx') {
       const slides = await renderSlides(opts);
       const name = opts.slides === 'project' ? projectTitle : title;
@@ -481,6 +489,97 @@ async function renderSlides(opts: ExportOptions): Promise<Slide[]> {
     setDoc(docId);
   }
   return slides;
+}
+
+/**
+ * The presentation as one HTML page that works without the app: each
+ * document is shown in turn and pictured, with where its steps, columns
+ * and arrows are, so that the page can move through them as the app's
+ * presentation mode does. The document that was open is shown again at the end.
+ */
+async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
+  const { project, docId, setDoc, lang } = useStore.getState();
+  const projectTitle = project.title || t('app.untitled');
+  const several = project.docs.length > 1;
+  const docs: HtmlDoc[] = [];
+  const render = { ...opts, transparent: false, flat: false };
+  try {
+    for (const [at, doc] of project.docs.entries()) {
+      setDoc(doc.id);
+      await nextFrame();
+      await nextFrame();
+      await document.fonts?.ready;
+      const label = docLabel(project, doc.id);
+      const where = several ? `${label} · ${at + 1}/${project.docs.length}` : label;
+      const prefix = several ? `${label} · ` : '';
+      const board = boardRef.current;
+      if (!board) throw new Error(t('file.exportFailed'));
+      if (doc.kind === 'mission-map' || doc.kind === 'flow') {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        const c = await captureForHtml(board, render, doc.kind === 'flow' ? 'flow' : 'map');
+        const base: HtmlDoc = { kind: doc.kind === 'flow' ? 'flow' : 'map', width: c.width, height: c.height, image: c.image, layer: c.layer, arrows: c.arrows, labels: c.labels, overview: { kicker: where, name: projectTitle }, steps: [], flowBox: c.flowBox, columns: [] };
+        if (doc.kind === 'mission-map') {
+          const map = doc.map;
+          const total = map.steps.length;
+          const phases = normalizePhases(map.phases, total);
+          base.steps = map.steps.map((step, i) => {
+            const phase = phases[phaseIndexOf(phases, i)];
+            const rects = c.steps.get(step.id) ?? [];
+            const detail = [...flowsDetailing(project, doc.id, 'step', step.id), ...(phase ? flowsDetailing(project, doc.id, 'phase', phase.id) : [])];
+            return {
+              id: step.id,
+              kicker: `${prefix}${t('present.step', { n: i + 1, total })}${phase?.title ? ` · ${phase.title}` : ''}`,
+              name: step.title || t('board.step', { n: i + 1 }),
+              rects,
+              box: boundsOf(rects),
+              flows: detail.map((f) => ({ doc: project.docs.findIndex((d) => d.id === f.id), text: t('present.flow', { name: f.name || t('flow.default') }) })),
+            };
+          });
+          if (total > 0) {
+            base.base = c.base;
+            base.overview.kicker = `${where} · ${t('present.overview')}`;
+          }
+        } else {
+          const columns = flowColumns(doc.flow);
+          base.columns = columns.map((col, i) => {
+            const rects = c.columns.get(col) ?? [];
+            return {
+              col,
+              kicker: `${prefix}${t('present.step', { n: i + 1, total: columns.length })}`,
+              name: flowStepName(doc.flow, col) || label,
+              rects,
+              box: boundsOf(rects),
+            };
+          });
+          if (columns.length > 0) {
+            base.base = c.base;
+            base.overview.kicker = `${where} · ${t('present.overview')}`;
+          }
+        }
+        docs.push(base);
+      } else {
+        // Sheets, sitemaps and persona links: one page each, as when presenting.
+        const { canvas, layout } = await renderForExport(render);
+        docs.push({ kind: 'page', width: layout.width, height: layout.height, image: canvas.toDataURL('image/png'), layer: { x: 0, y: 0 }, arrows: [], labels: [], overview: { kicker: where, name: projectTitle }, steps: [], flowBox: [0, 0, layout.width, layout.height], columns: [] });
+      }
+    }
+  } finally {
+    setDoc(docId);
+  }
+  return presentationHtml({
+    title: projectTitle,
+    lang,
+    strings: {
+      title: projectTitle,
+      bar: t('present.start'),
+      prev: t('present.prev'),
+      next: t('present.next'),
+      fullscreen: t('present.fullscreen'),
+      hint: t('present.htmlHint'),
+      noscript: t('present.noscript'),
+    },
+    docs,
+  });
 }
 
 /** Copies the board as a PNG; must be called from the click handler itself. */
