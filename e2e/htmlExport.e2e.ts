@@ -125,3 +125,41 @@ test('exports the presentation as one HTML page that presents without the app or
   expect(errors).toEqual([]);
   expect(outside).toEqual([]);
 });
+
+test('exports only the tabs ticked', async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const project = info.outputPath('clinique.mapline');
+  await clinicFile(project);
+  await page.goto('/');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Ouvrir un projet…' }).click();
+  await (await chooser).setFiles(project);
+  await expect(page.locator('.board')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+e');
+  const dialog = page.locator('dialog[open]');
+  await dialog.locator('input[name=export-format][value=html]').check({ force: true });
+  await dialog.getByRole('button', { name: 'Certains onglets' }).click();
+  const boxes = dialog.locator('.export-doc-list input[type=checkbox]');
+  await expect(boxes).toHaveCount(7);
+  // None ticked: nothing to export.
+  for (let i = 0; i < 7; i++) await boxes.nth(i).uncheck();
+  await expect(dialog.locator('.btn-primary')).toBeDisabled();
+  // The first map and the persona links: the flow it opens is left out, so is its button.
+  await boxes.nth(0).check();
+  await boxes.nth(6).check();
+  const download = page.waitForEvent('download');
+  await dialog.locator('.btn-primary').click();
+  const html = info.outputPath('deux onglets.html');
+  await copyFile(await (await download).path(), html);
+
+  await page.goto(`file://${encodeURI(html)}`);
+  const kicker = page.locator('.present-kicker');
+  await expect(kicker).toHaveText('Parcours de soin · 1/2 · Vue d’ensemble');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(kicker).toContainText('Étape 2 / 7');
+  await expect(page.locator('.present-flow')).toHaveCount(0);
+  for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight');
+  await expect(kicker).toContainText('· 2/2');
+  await expect(page.getByRole('button', { name: 'Suivant' })).toBeDisabled();
+});

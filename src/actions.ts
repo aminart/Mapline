@@ -284,6 +284,8 @@ export interface ExportOptions extends RenderOptions {
   slideMode: 'edit' | 'image';
   /** PDF of a sitemap: all of it on one page, or a page per branch after it. */
   sitemapPages: 'fit' | 'branches';
+  /** HTML presentation: the documents it holds, in the project's order; every one when unset. */
+  htmlDocs?: Id[];
 }
 
 /** Renders the board for an image export, without selection ring or focus. */
@@ -500,17 +502,20 @@ async function renderSlides(opts: ExportOptions): Promise<Slide[]> {
 async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
   const { project, docId, setDoc, lang } = useStore.getState();
   const projectTitle = project.title || t('app.untitled');
-  const several = project.docs.length > 1;
+  // Only the documents picked, numbered among themselves.
+  const picked = project.docs.filter((d) => !opts.htmlDocs || opts.htmlDocs.includes(d.id));
+  if (!picked.length) throw new Error(t('export.html.none'));
+  const several = picked.length > 1;
   const docs: HtmlDoc[] = [];
   const render = { ...opts, transparent: false, flat: false };
   try {
-    for (const [at, doc] of project.docs.entries()) {
+    for (const [at, doc] of picked.entries()) {
       setDoc(doc.id);
       await nextFrame();
       await nextFrame();
       await document.fonts?.ready;
       const label = docLabel(project, doc.id);
-      const where = several ? `${label} · ${at + 1}/${project.docs.length}` : label;
+      const where = several ? `${label} · ${at + 1}/${picked.length}` : label;
       const prefix = several ? `${label} · ` : '';
       const board = boardRef.current;
       if (!board) throw new Error(t('file.exportFailed'));
@@ -525,14 +530,15 @@ async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
           base.steps = map.steps.map((step, i) => {
             const phase = phases[phaseIndexOf(phases, i)];
             const rects = c.steps.get(step.id) ?? [];
-            const detail = [...flowsDetailing(project, doc.id, 'step', step.id), ...(phase ? flowsDetailing(project, doc.id, 'phase', phase.id) : [])];
+            // A flow left out of the export gets no button.
+            const detail = [...flowsDetailing(project, doc.id, 'step', step.id), ...(phase ? flowsDetailing(project, doc.id, 'phase', phase.id) : [])].filter((f) => picked.includes(f));
             return {
               id: step.id,
               kicker: `${prefix}${t('present.step', { n: i + 1, total })}${phase?.title ? ` · ${phase.title}` : ''}`,
               name: step.title || t('board.step', { n: i + 1 }),
               rects,
               box: boundsOf(rects),
-              flows: detail.map((f) => ({ doc: project.docs.findIndex((d) => d.id === f.id), text: t('present.flow', { name: f.name || t('flow.default') }) })),
+              flows: detail.map((f) => ({ doc: picked.indexOf(f), text: t('present.flow', { name: f.name || t('flow.default') }) })),
             };
           });
           if (total > 0) {
