@@ -287,3 +287,15 @@
   color: var(--muted);
   font-size: 12px;
 }
+
+/* HTML presentation: the tabs to export, ticked one by one. */
+.export-doc-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+.export-docs {
+  margin-bottom: 16px;
+}

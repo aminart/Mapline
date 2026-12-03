@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useMap, useStore, useT } from '../store';
-import { copyBoard, exportBoard, type ExportOptions } from '../actions';
+import { copyBoard, docLabel, exportBoard, type ExportOptions } from '../actions';
 import type { ExportFormat } from '../lib/exportFormats';
 import type { PdfLayout } from '../lib/exportPdf';
 import { collectNotes } from '../model/ops';
@@ -12,7 +12,7 @@ import type { MessageKey } from '../i18n';
 import { cls } from './cls';
 
 const OPTIONS_KEY = 'mapline:export';
-const FORMATS: ExportFormat[] = ['png', 'jpeg', 'pdf', 'pptx', 'csv'];
+const FORMATS: ExportFormat[] = ['png', 'jpeg', 'pdf', 'pptx', 'html', 'csv'];
 const SCALES = [1, 2, 3];
 
 const DEFAULTS: ExportOptions = { format: 'png', scale: 2, transparent: false, storyboard: true, info: true, pdfLayout: 'a4', overview: true, notes: true, slides: 'project', slidePhases: true, slideMode: 'edit', sitemapPages: 'branches' };
@@ -40,6 +40,11 @@ function loadOptions(): ExportOptions {
   }
 }
 
+/** The format the dialog stands on: a sheet has no table to export. */
+function shownFormat(opts: ExportOptions, isSheet: boolean): ExportFormat {
+  return isSheet && opts.format === 'csv' ? 'png' : opts.format;
+}
+
 export function ExportDialog() {
   const t = useT();
   const isOpen = useStore((s) => s.exportOpen);
@@ -57,6 +62,12 @@ export function ExportDialog() {
   // A sheet has no table to export, and fits on one page.
   const formats = isSheet ? FORMATS.filter((f) => f !== 'csv') : FORMATS;
   const shown: ExportOptions = isSheet ? { ...opts, format: opts.format === 'csv' ? 'png' : opts.format, pdfLayout: 'fit' } : opts;
+  const project = useStore((s) => s.project);
+  // HTML presentation: the whole project, or the tabs ticked (all of them at first).
+  const [htmlAll, setHtmlAll] = useState(true);
+  const [htmlDocs, setHtmlDocs] = useState<string[]>([]);
+  const picked = project.docs.filter((d) => htmlDocs.includes(d.id)).map((d) => d.id);
+  const htmlEmpty = shownFormat(opts, isSheet) === 'html' && docCount > 1 && !htmlAll && picked.length === 0;
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
 
@@ -65,6 +76,8 @@ export function ExportDialog() {
     if (!dialog) return;
     if (isOpen && !dialog.open) {
       setStatus(null);
+      setHtmlAll(true);
+      setHtmlDocs(useStore.getState().project.docs.map((d) => d.id));
       dialog.showModal();
     }
     if (!isOpen && dialog.open) dialog.close();
@@ -93,7 +106,8 @@ export function ExportDialog() {
     setStatus(t('export.working'));
     // Close first so the dialog isn't over the board while it is captured.
     setOpen(false);
-    await exportBoard({ ...shown, ...render, flat, slides });
+    const only = shown.format === 'html' && docCount > 1 && !htmlAll ? { htmlDocs: picked } : {};
+    await exportBoard({ ...shown, ...render, flat, slides, ...only });
     setBusy(false);
   };
 
@@ -137,6 +151,32 @@ export function ExportDialog() {
           </div>
         </fieldset>
 
+        {shown.format === 'html' && docCount > 1 && (
+          <fieldset className="field-group export-docs">
+            <legend>{t('export.html.docs')}</legend>
+            <div className="segmented segmented-sm">
+              {([true, false] as const).map((all) => (
+                <button key={String(all)} type="button" className={cls(htmlAll === all && 'is-on')} aria-pressed={htmlAll === all} onClick={() => setHtmlAll(all)}>
+                  {t(all ? 'export.html.all' : 'export.html.some')}
+                </button>
+              ))}
+            </div>
+            {!htmlAll && (
+              <div className="export-doc-list">
+                {project.docs.map((d) => (
+                  <label key={d.id} className="toggle toggle-inline">
+                    <input
+                      type="checkbox"
+                      checked={htmlDocs.includes(d.id)}
+                      onChange={(e) => setHtmlDocs(e.target.checked ? [...htmlDocs, d.id] : htmlDocs.filter((x) => x !== d.id))}
+                    />
+                    <span>{docLabel(project, d.id)}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </fieldset>
+        )}
         {isImage && (
           <div className="export-options">
             {!(shown.format === 'pptx' && opts.slideMode === 'edit') && (
@@ -218,6 +258,7 @@ export function ExportDialog() {
                 <span>{t('export.slidePhases')}</span>
               </label>
             )}
+            {shown.format === 'html' && <p className="muted-sm export-note">{t(docCount > 1 && !htmlAll ? 'export.html.noteSome' : 'export.html.note')}</p>}
             {shown.format === 'pdf' && shown.pdfLayout !== 'single' && (
               <label className="toggle toggle-inline">
                 <input type="checkbox" checked={opts.overview} onChange={(e) => update({ overview: e.target.checked })} />
@@ -253,12 +294,12 @@ export function ExportDialog() {
           <button className="btn" onClick={() => setOpen(false)}>
             {t('new.cancel')}
           </button>
-          {isImage && shown.format !== 'pptx' && (
+          {isImage && shown.format !== 'pptx' && shown.format !== 'html' && (
             <button className="btn" disabled={busy} onClick={onCopy}>
               {t('export.copy')}
             </button>
           )}
-          <button className="btn btn-primary" disabled={busy} onClick={onExport}>
+          <button className="btn btn-primary" disabled={busy || htmlEmpty} onClick={onExport}>
             {t('export.save')}
           </button>
         </div>
