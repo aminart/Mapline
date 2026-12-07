@@ -123,7 +123,9 @@ test('presents a sitemap branch by branch, in the app and in the HTML export', a
   await expect(name).toHaveText('Écrans globaux');
   await expect(page.locator('.sitemap-doc')).toHaveClass(/focus-globals/);
   await expect(page.getByRole('button', { name: 'Suivant' })).toBeDisabled();
-  await page.keyboard.press('Escape');
+  // WebKit keeps Esc for leaving full screen: the bar's own button ends the presentation.
+  await page.getByRole('button', { name: 'Quitter la présentation' }).click();
+  await expect(page.locator('.present-bar')).toHaveCount(0);
 
   await page.keyboard.press('ControlOrMeta+e');
   await page.locator('input[name=export-format][value=html]').check({ force: true });
