@@ -379,3 +379,35 @@ test('centres the persona initials on flow cards, on screen and in exports', asy
     }
   }
 });
+
+test('colours the start and end boxes, their text reading on the colour', async ({ page }) => {
+  await startFlow(page, 'Flow vide');
+  const start = await card(page, 'Début');
+  const end = await card(page, 'Fin');
+  const bg = (box: Locator) => box.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const ink = (box: Locator) => box.locator('.flow-pill-text').evaluate((el) => getComputedStyle(el).color);
+  const fill = page.getByRole('toolbar').getByRole('button', { name: 'Fond', exact: true });
+  const dark = await bg(start);
+
+  await start.locator('textarea').click();
+  await fill.click();
+  await page.getByRole('button', { name: 'Fond #0F766E' }).click();
+  await expect.poll(() => bg(start)).toBe('rgb(15, 118, 110)');
+  expect(await ink(start)).toBe('rgb(255, 255, 255)');
+  // The end box keeps its own colour.
+  expect(await bg(end)).toBe(dark);
+
+  // A light colour of one's own: the text turns dark to stay readable.
+  await end.locator('textarea').click();
+  await fill.click();
+  await page.getByLabel('Fond : Couleur personnalisée').fill('#ffd6e8');
+  await expect.poll(() => bg(end)).toBe('rgb(255, 214, 232)');
+  expect(await ink(end)).toBe('rgb(25, 27, 32)');
+  await page.keyboard.press('Escape');
+
+  // Back to the default dark.
+  await start.locator('textarea').click();
+  await fill.click();
+  await page.getByRole('button', { name: 'Fond #191B20' }).click();
+  await expect.poll(() => bg(start)).toBe(dark);
+});

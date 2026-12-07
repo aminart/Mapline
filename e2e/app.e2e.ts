@@ -813,3 +813,26 @@ test('the start screen offers new and open once, and lists recent files', async 
   await expect(page.locator('.topbar .btn-primary:visible')).toHaveCount(1);
   await expect(page.locator('.topbar .btn-primary:visible')).toHaveText('Enregistrer');
 });
+
+test('shows a persona\'s needs and frustrations under their row, away from the arrows', async ({ page }) => {
+  await startProject(page);
+  await addActivity(page, 0, 0, 'Cherche');
+  await addActivity(page, 1, 1, 'Répond');
+  await link(page, cell(page, 0, 0), cell(page, 1, 1));
+  const row = page.locator('.needs-row');
+  await expect(row).toHaveCount(0);
+  await page.locator('.persona-row').first().locator('.box.persona').hover();
+  await page.getByRole('button', { name: 'Afficher ses besoins et frustrations' }).first().click();
+  await expect(row).toHaveCount(1);
+  await row.getByRole('textbox', { name: /^Besoins de .* à l’étape/ }).first().fill('Être rassuré');
+  await row.getByRole('textbox', { name: /^Frustrations de .* à l’étape/ }).nth(1).fill('Attente');
+  await expect(row.locator('.needs-field.is-empty')).toHaveCount(8);
+  // The arrow from the first row to the second goes around the needs, not over them.
+  expect(await arrowsOverCards(page, '.needs-row .needs')).toEqual([]);
+  // Hidden, then shown again: the texts are kept.
+  await row.getByRole('button', { name: 'Masquer' }).click();
+  await expect(row).toHaveCount(0);
+  await page.locator('.persona-row').first().locator('.box.persona').hover();
+  await page.getByRole('button', { name: 'Afficher ses besoins et frustrations' }).first().click();
+  await expect(row.getByRole('textbox', { name: /^Besoins de .* à l’étape/ }).first()).toHaveValue('Être rassuré');
+});

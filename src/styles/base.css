@@ -56,6 +56,10 @@
   --amber-soft: #fffbeb;
   --amber-chip: #fff1bf;
   --amber-line: #eedc9a;
+  --needs-yes: #e7f5ec;
+  --needs-yes-ink: #14532d;
+  --needs-no: #fdecec;
+  --needs-no-ink: #7f1d1d;
   --choice-line: #d9a93b;
   --green: #15803d;
   --green-ink: #1f7a3d;
@@ -86,6 +90,10 @@
   --accent-soft: #eef0fb;
   --accent-fill: #0f1d96;
   --danger: #b42318;
+  --needs-yes: #e7f5ec;
+  --needs-yes-ink: #14532d;
+  --needs-no: #fdecec;
+  --needs-no-ink: #7f1d1d;
   --nn-bg: #f5f6f9;
   --nn-surface: #ffffff;
   --nn-surface-2: #f7f8fe;

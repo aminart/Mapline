@@ -334,7 +334,7 @@ async function exportNow(opts: ExportOptions): Promise<boolean> {
   const title = single ? `${projectTitle} - ${docLabel(state.project, state.docId)}` : projectTitle;
   try {
     if (opts.format === 'csv') {
-      const labels = { objective: t('board.objective'), phases: t('board.phases'), steps: t('export.csvSteps'), storyboard: t('sb.title'), note: t('note.title'), or: t('board.or'), info: t('info.title') };
+      const labels = { objective: t('board.objective'), phases: t('board.phases'), steps: t('export.csvSteps'), storyboard: t('sb.title'), note: t('note.title'), or: t('board.or'), info: t('info.title'), needs: t('needs.needs'), pains: t('needs.pains') };
       const csv = buildCsv(doc, labels, lang === 'fr' ? ';' : ',');
       await saveExport(new Blob([csv], { type: 'text/csv;charset=utf-8' }), title, 'csv', t('file.csv'));
       return true;

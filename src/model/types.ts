@@ -26,6 +26,14 @@ export interface Persona {
   role: string;
   /** Index into PERSONA_PALETTE. */
   color: number;
+  /** Shows the row of needs and frustrations under the persona's row. */
+  showNeeds?: boolean;
+}
+
+/** What a persona needs and what frustrates them at a step: one item per line. */
+export interface PersonaNeeds {
+  needs?: string;
+  pains?: string;
 }
 
 export interface Activity {
@@ -132,6 +140,8 @@ export interface Blueprint {
   sceneFormat?: SceneFormat;
   /** Free text rows under the personas, in order. */
   textRows: TextRow[];
+  /** Needs and frustrations, keyed by needsKey(personaId, stepId). */
+  needs?: Record<string, PersonaNeeds>;
 }
 
 /** A free text row under the personas: a title, a description, and a text under each step. */

@@ -24,6 +24,8 @@ export const FONTS: Record<FontId, string> = {
 
 export const FILL_SWATCHES = ['#FFFFFF', '#FFF4C2', '#E3ECFF', '#DDF3E8', '#FDE4D8', '#EFE4FB', '#191B20'];
 export const BORDER_SWATCHES = ['#DDE1E7', '#2F55D4', '#C2410C', '#0F766E', '#7E22CE', '#191B20'];
+/** Flow start and end pills: dark by default, or a strong colour that white text reads on. */
+export const PILL_SWATCHES = ['#191B20', '#2F55D4', '#0F766E', '#15803D', '#A16207', '#C2410C', '#B42318', '#BE185D', '#7E22CE'];
 export const TEXT_SWATCHES = ['#191B20', '#4A505C', '#2F55D4', '#C2410C', '#0F766E', '#FFFFFF'];
 export const SIZES = [12, 13, 14, 16, 18, 20, 24, 28];
 

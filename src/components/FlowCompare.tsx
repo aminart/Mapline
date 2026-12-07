@@ -15,7 +15,7 @@ import { useFlowDiff, useFlowFocus } from './useDiff';
 import { showTwin } from './compareNav';
 import { ChangeTag } from './ChangeMarks';
 import { cls } from './cls';
-import { shown } from '../lib/shownColor';
+import { pillColors, shown } from '../lib/shownColor';
 
 /**
  * The current state of the flow shown, read only, over its target: cards
@@ -157,7 +157,7 @@ export function BaseCard(props: {
   return (
     <div
       className={cls('box flow-card flow-base-card', ghost && 'flow-ghost', `flow-${node.kind}`, change ? `diff-${change}` : comparing && 'diff-same')}
-      style={{ left: box.x, top: box.y, width: box.w, height: box.h, ...(pill ? {} : { ...fill, borderTopColor: change === 'removed' ? accent : flowCardTop(custom, accent) }) }}
+      style={{ left: box.x, top: box.y, width: box.w, height: box.h, ...(pill ? pillColors(custom?.bg) : { ...fill, borderTopColor: change === 'removed' ? accent : flowCardTop(custom, accent) }) }}
       {...(ghost ? { 'data-ghost-node': node.id } : { 'data-base-node': node.id })}
       onPointerEnter={ghost ? undefined : () => showTwin(node.id, 'base', true)}
       onPointerLeave={ghost ? undefined : () => showTwin(node.id, 'base', false)}

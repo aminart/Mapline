@@ -8,7 +8,7 @@ import * as ops from '../model/ops';
 import type { Divider, Id, Persona } from '../model/types';
 import { CHOICE_STYLE, LINK_COLORS, LINK_DASH, personaAccent } from '../model/theme';
 import { useBox } from './useBox';
-import { CloseIcon, DiamondIcon, GripIcon, LineAboveIcon, LineIcon, PersonIcon, PlusIcon, SplitIcon } from './Icons';
+import { CloseIcon, DiamondIcon, GripIcon, LineAboveIcon, LineIcon, NeedsIcon, PersonIcon, PlusIcon, SplitIcon } from './Icons';
 import { NoteButton, TagRow, TagSuggestions as TagList } from './CardExtras';
 import { sheetFor, sheetIdentity } from '../model/project';
 import { personaLinks } from '../model/links';
@@ -23,6 +23,7 @@ import { useMapDiff } from './useDiff';
 import { cellKey, restoreActivity } from '../model/states';
 import { BeforeText, ChangeTag, RemovedCard } from './ChangeMarks';
 import { shown } from '../lib/shownColor';
+import { NeedsRow } from './NeedsRow';
 
 export function PersonaGrid() {
   const personas = useMap((m) => m.personas);
@@ -37,6 +38,7 @@ export function PersonaGrid() {
         const divider = dividers.find((d) => d.after === p.id);
         return [
           <PersonaRow key={p.id} persona={p} index={i} hasDivider={!!divider} canAddAbove={i === 0 && !top} />,
+          p.showNeeds && <NeedsRow key={`needs:${p.id}`} persona={p} />,
           divider && <DividerRow key={divider.id} divider={divider} />,
         ];
       })}
@@ -113,6 +115,16 @@ function PersonaRow(props: { persona: Persona; index: number; hasDivider: boolea
             style={{ ...b.text, fontSize: 13, fontWeight: 400, opacity: 0.8 }}
           />
         </div>
+        <button
+          className={cls('icon-btn persona-needs-btn no-export', persona.showNeeds && 'is-on')}
+          style={persona.showNeeds ? { color: accent } : undefined}
+          title={t(persona.showNeeds ? 'needs.hide' : 'needs.show')}
+          aria-label={t(persona.showNeeds ? 'needs.hide' : 'needs.show')}
+          aria-pressed={!!persona.showNeeds}
+          onClick={() => apply((d) => ops.showNeeds(d, persona.id, !persona.showNeeds))}
+        >
+          <NeedsIcon />
+        </button>
         <div className="persona-actions no-export">
           <button className="icon-btn persona-del" aria-label={t('board.removePersona')} title={t('board.removePersona')} onClick={() => removePersona(persona.id)}>
             <CloseIcon />
@@ -510,9 +522,14 @@ function LinksLayer({ container }: { container: HTMLDivElement | null }) {
       const routes = routeMap(links, {
         cards: Array.from(cards, ([id, el]) => ({ id, box: rectWithin(el, container), cell: cellOf(el) })),
         // The word between two alternatives, and the empty cells with their + button.
-        obstacles: [...container.querySelectorAll<HTMLElement>('.alt-or'), ...Array.from(container.querySelectorAll<HTMLElement>('.persona-row .cell')).filter((el) => !el.querySelector('[data-act]'))].map((el) => rectWithin(el, container)),
+        obstacles: [...container.querySelectorAll<HTMLElement>('.alt-or, .needs-row .needs'), ...Array.from(container.querySelectorAll<HTMLElement>('.persona-row .cell')).filter((el) => !el.querySelector('[data-act]'))].map((el) => rectWithin(el, container)),
         columns: (rowCells[0] ?? []).map((r) => ({ x: r.x, w: r.w })),
-        rows: rowCells.filter((r) => r.length).map((r) => ({ y: r[0].y, h: r[0].h })),
+        // The needs and frustrations rows count as rows: arrows keep to the gaps around them.
+        rows: rowCells
+          .filter((r) => r.length)
+          .map((r) => ({ y: r[0].y, h: r[0].h }))
+          .concat(Array.from(container.querySelectorAll<HTMLElement>('.needs-row .needs'), (el) => rectWithin(el, container)).filter((r, i, all) => all.findIndex((o) => o.y === r.y) === i).map((r) => ({ y: r.y, h: r.h })))
+          .sort((a, b) => a.y - b.y),
         gaps: { col: GAP, row: ROW_GAP },
         width: container.offsetWidth,
         height: container.offsetHeight,

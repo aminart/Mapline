@@ -931,3 +931,104 @@
 .board.presenting .links g .link-line {
   stroke-width: 1.75;
 }
+
+/* Needs and frustrations of a persona, in a row under theirs. */
+
+.needs-row {
+  flex-shrink: 0;
+}
+.needs-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 10px 14px;
+  border-left: 3px solid var(--line);
+  border-radius: 4px var(--radius) var(--radius) 4px;
+  background: var(--surface-2);
+}
+.needs-of {
+  font-size: 13px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.needs-hint {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.needs-head .chip {
+  margin-top: auto;
+  align-self: flex-start;
+}
+.box.needs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  min-height: 72px;
+}
+.needs-field {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: text;
+}
+.needs-yes {
+  background: var(--needs-yes);
+  color: var(--needs-yes-ink);
+}
+.needs-no {
+  background: var(--needs-no);
+  color: var(--needs-no-ink);
+}
+.needs-mark {
+  display: flex;
+  flex-shrink: 0;
+  padding-top: 3px;
+}
+.needs-field textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.needs-field textarea::placeholder {
+  color: inherit;
+  opacity: 0.6;
+}
+/* An empty field stays a faint line on screen, and is left out of exports. */
+.needs-field.is-empty {
+  background: transparent;
+  outline: 1px dashed var(--dash-soft, var(--line));
+  outline-offset: -1px;
+}
+.needs-field.is-empty:focus-within {
+  outline-color: currentColor;
+}
+.board.is-exporting .needs-field.is-empty {
+  display: none;
+}
+/* Under the avatar, where the persona box always has room. */
+.persona-needs-btn {
+  position: absolute;
+  left: 15px;
+  bottom: 10px;
+}
+.persona-needs-btn:not(.is-on) {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.persona:hover .persona-needs-btn,
+.persona-needs-btn:focus-visible {
+  opacity: 1;
+}
