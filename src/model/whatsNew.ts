@@ -26,6 +26,43 @@ export interface ReleaseNotes {
  */
 export const RELEASE_NOTES: ReleaseNotes[] = [
   {
+    version: '1.12.0',
+    summary: {
+      fr: 'Présentation en HTML, besoins et frustrations sur la map, et une arborescence qui se lit persona par persona.',
+      en: 'HTML presentation export, needs and frustrations on the map, and a sitemap you can read persona by persona.',
+    },
+    items: [
+      {
+        title: { fr: 'Présentation HTML', en: 'HTML presentation' },
+        text: {
+          fr: 'Exporter > Présentation HTML : tout le projet, ou certains onglets, dans un seul fichier qui se parcourt comme le mode présentation, sans l’app ni connexion.',
+          en: 'Export > HTML presentation: the whole project, or some tabs, in a single file you browse like the presentation mode, without the app or a connection.',
+        },
+      },
+      {
+        title: { fr: 'Besoins et frustrations', en: 'Needs and frustrations' },
+        text: {
+          fr: 'Sur la map, le bouton sous l’avatar d’un persona ajoute une ligne Besoins · Frustrations, étape par étape.',
+          en: 'On the map, the button under a persona’s avatar adds a Needs · Frustrations row, step by step.',
+        },
+      },
+      {
+        title: { fr: 'Arborescence', en: 'Sitemap' },
+        text: {
+          fr: '« Voir comme » un persona, contenu attendu (commun ou par persona), boîtes modales, accès depuis un 2e écran, copier-coller, présentation par branche et un brouillon dans le panneau de droite.',
+          en: '“View as” a persona, expected content (shared or per persona), modal boxes, access from a second screen, copy and paste, presentation by branch and a draft in the right panel.',
+        },
+      },
+      {
+        title: { fr: 'Flow et Liens personas', en: 'Flow and Persona links' },
+        text: {
+          fr: 'Les boîtes Début / Fin du Flow prennent la couleur de votre choix. Liens personas accepte des personas sans fiche, avec leur couleur.',
+          en: 'Flow Start / End boxes take the colour you choose. Persona links accepts personas without a sheet, with their own colour.',
+        },
+      },
+    ],
+  },
+  {
     version: '1.11.0',
     summary: {
       fr: 'Liens personas : un nouveau type de document pour montrer qui encadre, sollicite ou influence qui.',
