@@ -738,3 +738,178 @@
 .sitemap-summary {
   transition: opacity 0.25s;
 }
+
+/* Seen as a persona (« Voir comme ») */
+
+.sitemap-avatar.is-free,
+.persona-chip-dot.is-free {
+  /* Made on a persona links page, with no sheet: a ring inside. */
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+}
+.sitemap-as-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+  padding: 1px 9px 1px 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--as-color, var(--accent)) 14%, var(--surface));
+  color: var(--ink);
+  font-weight: 600;
+  vertical-align: 3px;
+}
+.sitemap-as-tag .sitemap-avatar {
+  border-color: transparent;
+}
+.sitemap-persona-counts {
+  flex-basis: 100%;
+}
+.sitemap-persona-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 2px;
+  font: inherit;
+  cursor: pointer;
+}
+.sitemap-persona-count .sitemap-avatar {
+  width: 18px;
+  height: 18px;
+  line-height: 14px;
+  border-color: transparent;
+}
+.sitemap-persona-count:hover {
+  border-color: var(--accent);
+}
+.sitemap-persona-count.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+/* A screen the persona only passes through, to reach one below it. */
+.sitemap-card.is-ghost {
+  background: transparent;
+  border: 1.5px dashed var(--nn-line-strong, var(--muted));
+  box-shadow: none;
+  opacity: 0.85;
+}
+.sitemap-card.is-ghost .sitemap-name {
+  font-weight: 500;
+  color: var(--muted);
+}
+.sitemap-card.is-ghost .sitemap-meta {
+  display: none;
+}
+.sitemap-ghost-note {
+  margin: -2px 0 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--st-redo);
+}
+.sitemap-note.is-own {
+  padding-left: 7px;
+  border-left: 3px solid var(--as-color, var(--accent));
+  color: var(--ink-2);
+}
+.sitemap-variants {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.sitemap-variants i {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+.sitemap-list tr.is-ghost-row td {
+  color: var(--muted);
+  font-style: italic;
+}
+.sitemap-list-note.is-own {
+  border-left: 3px solid var(--as-color, var(--accent));
+  color: var(--ink-2);
+}
+.sitemap-list-variant-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.sitemap-list-variant-head .sitemap-avatar {
+  border-color: transparent;
+}
+.sitemap-as-panel {
+  min-width: 250px;
+}
+.sitemap-as-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sitemap-as-item .muted-sm {
+  margin-left: auto;
+}
+.sitemap-as-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sitemap-as-present {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.sitemap-as-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sitemap-note-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sitemap-note-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sitemap-note-tabs button i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.sitemap-note-tabs button:not(.has-own):not(.is-on) {
+  color: var(--muted);
+}
+.sitemap-note-tabs button.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+/* Narrower windows: « Voir comme » and the filter keep only their mark, so that the bar stays on one line. */
+@media (max-width: 1279px) {
+  .sitemap-as-menu .tool-pill-text,
+  .sitemap-filter-menu .tool-pill-text {
+    display: none;
+  }
+}
+@media (max-width: 1099px) {
+  .sitemap-personas-menu.has-faces .tool-pill-text {
+    display: none;
+  }
+}

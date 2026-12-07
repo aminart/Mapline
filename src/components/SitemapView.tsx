@@ -1,14 +1,13 @@
 // Mapline Copyright (C) 2026 Albane Minart
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { activeSitemap, isSelected, selectedKeys, useStore, useT } from '../store';
 import { isSingular } from '../i18n';
 import * as sm from '../model/sitemap';
 import { CARD_W, layoutTree, type Branch, type CardBox } from '../model/sitemapLayout';
 import type { BranchArea } from '../lib/exportPdf';
-import { projectPersonas } from '../model/project';
-import { personaAccent } from '../model/theme';
+import { shownAs, sitemapPersonas, sitemapPlan, type SitemapPersona } from '../model/sitemapPersonas';
 import type { Id, Project, Screen, ScreenExtraKind, ScreenLink, Sitemap } from '../model/types';
 import { boardRef } from './Board';
 import { startDrag, useDropTarget } from './dnd';
@@ -55,27 +54,65 @@ export function screenMatches(project: Project, sitemap: Sitemap, screen: Screen
   return true;
 }
 
+/** How the sitemap is shown: as whom, and the tree that persona sees (with the screens it only passes through). */
+export interface Shown {
+  as: Id | null;
+  persona: SitemapPersona | null;
+  hide: boolean;
+  /** The sitemap drawn: the whole one, or what the persona reaches when hidden. */
+  sitemap: Sitemap;
+  ghosts: Set<Id>;
+  /** The counts: for the persona seen as, else for everyone. */
+  stats: sm.SitemapStats;
+}
+
+const NO_GHOSTS = new Set<Id>();
+
+export function useShown(sitemap: Sitemap | undefined): Shown | null {
+  const project = useStore((s) => s.project);
+  const presentStep = useStore((s) => s.presentStep);
+  const folded = useStore((s) => s.folded);
+  const sitemapAs = useStore((s) => s.sitemapAs);
+  const sitemapAsMode = useStore((s) => s.sitemapAsMode);
+  const sitemapExporting = useStore((s) => s.sitemapExporting);
+  return useMemo(() => {
+    if (!sitemap) return null;
+    const { as, hide } = shownAs(project, sitemap, { presentStep, folded, sitemapAs, sitemapAsMode, sitemapExporting });
+    const persona = as ? (sitemapPersonas(project).find((p) => p.id === as) ?? null) : null;
+    if (!as) return { as, persona, hide, sitemap, ghosts: NO_GHOSTS, stats: sm.sitemapStats(sitemap) };
+    const view = sm.viewAs(sitemap, as);
+    const stats = sm.sitemapStats(view.sitemap, view.ghosts);
+    return hide ? { as, persona, hide, sitemap: view.sitemap, ghosts: view.ghosts, stats } : { as, persona, hide, sitemap, ghosts: NO_GHOSTS, stats };
+  }, [project, sitemap, presentStep, folded, sitemapAs, sitemapAsMode, sitemapExporting]);
+}
+
 /** A sitemap: the counts for the estimate, the tree (or the list), the global screens. */
 export function SitemapView() {
   const zoom = useStore((s) => s.zoom);
-  const sitemap = useStore((s) => activeSitemap(s));
+  const full = useStore((s) => activeSitemap(s));
   const presenting = useStore((s) => s.presentStep !== null);
   // Presenting shows the tree, branch by branch.
   const view = useStore((s) => (s.presentStep !== null ? 'tree' : s.sitemapView));
-  const focus = usePresentFocus(sitemap);
+  const shown = useShown(full);
+  const focus = usePresentFocus(full, shown);
   useDeleteKey();
-  if (!sitemap) return null;
+  if (!full || !shown) return null;
+  const sitemap = shown.sitemap;
   return (
     <div className="board-zoom" style={{ zoom } as CSSProperties}>
-      <div className={cls('sitemap-doc', presenting && 'is-presenting', focus && 'has-focus', focus === 'globals' && 'focus-globals')} ref={boardRef}>
-        <SitemapSummary sitemap={sitemap} />
+      <div
+        className={cls('sitemap-doc', presenting && 'is-presenting', focus && 'has-focus', focus === 'globals' && 'focus-globals', shown.as && 'is-seen-as')}
+        style={shown.persona ? ({ '--as-color': shown.persona.color } as CSSProperties) : undefined}
+        ref={boardRef}
+      >
+        <SitemapSummary full={full} shown={shown} />
         {view === 'tree' ? (
           <>
-            <SitemapTree sitemap={sitemap} focus={focus instanceof Set ? focus : null} />
-            <GlobalScreens sitemap={sitemap} />
+            <SitemapTree sitemap={sitemap} shown={shown} focus={focus instanceof Set ? focus : null} />
+            <GlobalScreens sitemap={sitemap} shown={shown} />
           </>
         ) : (
-          <SitemapList sitemap={sitemap} />
+          <SitemapList sitemap={sitemap} shown={shown} />
         )}
       </div>
     </div>
@@ -86,13 +123,15 @@ export function SitemapView() {
  * While presenting a sitemap, what stands out: the screens of the branch
  * shown, or the global screens; null on the overview.
  */
-function usePresentFocus(sitemap: Sitemap | undefined): Set<Id> | 'globals' | null {
+function usePresentFocus(sitemap: Sitemap | undefined, shown: Shown | null): Set<Id> | 'globals' | null {
   const step = useStore((s) => s.presentStep);
   const folded = useStore((s) => s.folded);
-  if (!sitemap || step === null || step < 0) return null;
-  const part = sm.presentParts(sitemap, (id) => !!folded[id])[step];
-  if (!part) return null;
-  return part.kind === 'globals' ? 'globals' : sm.branchIds(sitemap, part.id);
+  const project = useStore((s) => s.project);
+  const as = useStore((s) => s.sitemapAs);
+  if (!sitemap || !shown || step === null || step < 0) return null;
+  const part = sitemapPlan(project, sitemap, folded, as)[step];
+  if (!part || part.kind === 'overview') return null;
+  return part.kind === 'globals' ? 'globals' : sm.branchIds(shown.sitemap, part.id);
 }
 
 /** Delete or Backspace removes the selected screens, outside a text being typed. */
@@ -113,17 +152,23 @@ function useDeleteKey() {
   }, []);
 }
 
-/** The counts: every view to plan, per level and status, the modals and messages. */
-export function SitemapSummary({ sitemap }: { sitemap: Sitemap }) {
+/** The counts: every view to plan, per level and status, the modals and messages; per persona when seen as one. */
+export function SitemapSummary({ full, shown }: { full: Sitemap; shown: Shown }) {
   const t = useT();
   const lang = useStore((s) => s.lang);
-  const stats = sm.sitemapStats(sitemap);
+  const stats = shown.stats;
   const one = (n: number) => isSingular(lang, n);
   const toDo = stats.status.new + stats.status.redo;
   return (
     <div className="sitemap-summary">
       <span className="sitemap-total">
         <strong>{stats.total}</strong> {t(one(stats.total) ? 'sitemap.totalOne' : 'sitemap.total')}
+        {shown.persona && (
+          <span className="sitemap-as-tag">
+            <PersonaDot persona={shown.persona} />
+            {t('sitemap.as.for', { name: shown.persona.name || t('doc.unnamed') })}
+          </span>
+        )}
       </span>
       <span className="sitemap-chips">
         {stats.levels.map((n, i) => (
@@ -149,12 +194,49 @@ export function SitemapSummary({ sitemap }: { sitemap: Sitemap }) {
           views: t(one(toDo) ? 'sitemap.viewOne' : 'sitemap.views', { n: toDo }),
           extras: t(one(stats.extrasToDo) ? 'sitemap.extraOne' : 'sitemap.extrasN', { n: stats.extrasToDo }),
         })}</span>
+      <PersonaCounts full={full} shown={shown} />
     </div>
   );
 }
 
+/** How many views each persona of the sitemap reaches; a click sees the sitemap as it. */
+function PersonaCounts({ full, shown }: { full: Sitemap; shown: Shown }) {
+  const t = useT();
+  const project = useStore((s) => s.project);
+  const setAs = useStore((s) => s.setSitemapAs);
+  const presenting = useStore((s) => s.presentStep !== null);
+  const used = new Set(sm.usedPersonas(full));
+  const personas = sitemapPersonas(project).filter((p) => used.has(p.id));
+  if (!personas.length || presenting) return null;
+  return (
+    <span className="sitemap-chips sitemap-persona-counts no-export" role="group" aria-label={t('sitemap.as.counts')}>
+      {personas.map((p) => {
+        const view = sm.viewAs(full, p.id);
+        const n = sm.sitemapStats(view.sitemap, view.ghosts).total;
+        const on = shown.as === p.id;
+        const name = p.name || t('doc.unnamed');
+        return (
+          <button key={p.id} className={cls('sitemap-chip sitemap-persona-count', on && 'is-on')} aria-pressed={on} title={on ? t('sitemap.as.everyone') : t('sitemap.as.seeAs', { name })} onClick={() => setAs(on ? null : p.id)}>
+            <PersonaDot persona={p} />
+            {name} · <b>{n}</b>
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+/** A persona's round mark: its photo or initial, in its colour; ringed when it has no sheet. */
+export function PersonaDot({ persona, className = 'sitemap-avatar' }: { persona: SitemapPersona; className?: string }) {
+  return (
+    <span className={cls(className, persona.free && 'is-free')} style={{ background: persona.color, color: persona.onColor }}>
+      {persona.photo ? <img src={persona.photo} alt="" /> : (persona.name || '?').charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
 /** The tree: one row per level, the level's count on the left, connectors between the cards. */
-function SitemapTree({ sitemap, focus }: { sitemap: Sitemap; focus: Set<Id> | null }) {
+function SitemapTree({ sitemap, shown, focus }: { sitemap: Sitemap; shown: Shown; focus: Set<Id> | null }) {
   const t = useT();
   const folded = useStore((s) => s.folded);
   const applySitemap = useStore((s) => s.applySitemap);
@@ -163,7 +245,7 @@ function SitemapTree({ sitemap, focus }: { sitemap: Sitemap; focus: Set<Id> | nu
   const [heights, setHeights] = useState<Record<Id, number>>({});
   const onMeasure = useCallback((id: Id, h: number) => setHeights((m) => (Math.abs((m[id] ?? 0) - h) < 1 ? m : { ...m, [id]: h })), []);
   const layout = layoutTree(sitemap.roots, (id) => !!folded[id], heights);
-  const stats = sm.sitemapStats(sitemap);
+  const stats = shown.stats;
   const byId = new Map(sm.allScreens(sitemap).map((p) => [p.screen.id, p.screen]));
   const add = () => {
     let id: Id | null = null;
@@ -204,7 +286,7 @@ function SitemapTree({ sitemap, focus }: { sitemap: Sitemap; focus: Set<Id> | nu
       <AlsoLines sitemap={sitemap} cards={layout.cards} focus={focus} width={RAIL_W + layout.width + 24} height={layout.height + 24} />
       {layout.cards.map((box) => {
         const screen = byId.get(box.id);
-        return screen ? <ScreenCard key={box.id} sitemap={sitemap} screen={screen} box={box} onMeasure={onMeasure} out={!!focus && !focus.has(box.id)} /> : null;
+        return screen ? <ScreenCard key={box.id} sitemap={sitemap} shown={shown} screen={screen} box={box} onMeasure={onMeasure} out={!!focus && !focus.has(box.id)} /> : null;
       })}
     </div>
   );
@@ -269,7 +351,7 @@ export function alsoPath(a: CardBox, b: CardBox): string {
 }
 
 /** The global screens: reached from every screen, without children. */
-function GlobalScreens({ sitemap }: { sitemap: Sitemap }) {
+function GlobalScreens({ sitemap, shown }: { sitemap: Sitemap; shown: Shown }) {
   const t = useT();
   const applySitemap = useStore((s) => s.applySitemap);
   const drop = useDropTarget('screen', (d) => applySitemap((m) => sm.moveToGlobals(m, d.id)));
@@ -281,7 +363,7 @@ function GlobalScreens({ sitemap }: { sitemap: Sitemap }) {
       </div>
       <div className={cls('sitemap-globals-zone', drop.over && 'is-drop-target')} {...drop.props}>
         {sitemap.globals.map((screen) => (
-          <ScreenCard key={screen.id} sitemap={sitemap} screen={screen} />
+          <ScreenCard key={screen.id} sitemap={sitemap} shown={shown} screen={screen} />
         ))}
         <span className="sitemap-globals-drop no-export">{t('sitemap.globalsDrop')}</span>
       </div>
@@ -292,8 +374,8 @@ function GlobalScreens({ sitemap }: { sitemap: Sitemap }) {
 type DropWhere = 'before' | 'after' | 'inside';
 
 /** A screen: its name, written in place, its links and personas, its modals and messages. */
-function ScreenCard(props: { sitemap: Sitemap; screen: Screen; box?: CardBox; onMeasure?: (id: Id, h: number) => void; out?: boolean }) {
-  const { sitemap, screen, box, onMeasure, out } = props;
+function ScreenCard(props: { sitemap: Sitemap; shown: Shown; screen: Screen; box?: CardBox; onMeasure?: (id: Id, h: number) => void; out?: boolean }) {
+  const { sitemap, shown, screen, box, onMeasure, out } = props;
   const t = useT();
   const key = `screen:${screen.id}`;
   const project = useStore((s) => s.project);
@@ -338,7 +420,9 @@ function ScreenCard(props: { sitemap: Sitemap; screen: Screen; box?: CardBox; on
   const links = liveLinks(project, screen);
   const flows = links.filter((l) => l.kind === 'node').length;
   const maps = links.filter((l) => l.kind === 'step').length;
-  const dimmed = !screenMatches(project, sitemap, screen, filter);
+  const ghost = shown.ghosts.has(screen.id);
+  const dimmed = !screenMatches(project, sitemap, screen, filter) || (!shown.hide && !sm.seenBy(sitemap, screen.id, shown.as));
+  const note = sm.screenNote(screen, shown.as);
   const hidden = folded ? sm.countBelow(screen) : 0;
   const showWhere = drop.over && where;
   const also = sm.alsoFrom(sitemap, screen.id);
@@ -346,7 +430,7 @@ function ScreenCard(props: { sitemap: Sitemap; screen: Screen; box?: CardBox; on
   return (
     <div
       ref={ref}
-      className={cls('box sitemap-card', `is-${screen.status}`, modal && 'is-modal', selected && 'is-selected', dimmed && 'is-dimmed', out && 'is-out', showWhere && `drop-${where}`, global && 'is-global')}
+      className={cls('box sitemap-card', `is-${screen.status}`, modal && 'is-modal', selected && 'is-selected', dimmed && 'is-dimmed', ghost && 'is-ghost', out && 'is-out', showWhere && `drop-${where}`, global && 'is-global')}
       style={box ? { left: RAIL_W + box.x, top: box.y, width: box.w, height: box.h } : { width: CARD_W }}
       data-screen={screen.id}
       {...drop.props}
@@ -376,9 +460,10 @@ function ScreenCard(props: { sitemap: Sitemap; screen: Screen; box?: CardBox; on
             }
           }}
         />
-        {screen.note && (
-          <p className="sitemap-note" title={screen.note}>
-            {screen.note}
+        {ghost && <p className="sitemap-ghost-note">{t('sitemap.as.ghost')}</p>}
+        {!ghost && note.text && (
+          <p className={cls('sitemap-note', note.own && 'is-own')} title={note.text}>
+            {note.text}
           </p>
         )}
         <div className="sitemap-meta">
@@ -395,6 +480,7 @@ function ScreenCard(props: { sitemap: Sitemap; screen: Screen; box?: CardBox; on
               ⤴ {also.length}
             </span>
           )}
+          <NoteVariants screen={screen} />
           <ScreenAvatars sitemap={sitemap} id={screen.id} />
         </div>
       </div>
@@ -423,17 +509,32 @@ export function ScreenAvatars({ sitemap, id }: { sitemap: Sitemap; id: Id }) {
   const t = useT();
   const project = useStore((s) => s.project);
   const { ids, from } = sm.screenPersonas(sitemap, id);
-  const all = projectPersonas(project);
-  const shown = ids.flatMap((pid) => all.filter((p) => p.persona.id === pid));
+  const all = sitemapPersonas(project);
+  const shown = ids.flatMap((pid) => all.filter((p) => p.id === pid));
   if (shown.length === 0) return null;
   return (
-    <span className={cls('sitemap-avatars', from && 'is-inherited')} title={shown.map((p) => p.persona.name || t('doc.unnamed')).join(', ')}>
-      {shown.slice(0, 3).map(({ persona, style, photo }) => (
-        <span key={persona.id} className="sitemap-avatar" style={{ background: personaAccent(persona.color, style).accent }}>
-          {photo ? <img src={photo} alt="" /> : (persona.name || '?').charAt(0).toUpperCase()}
-        </span>
+    <span className={cls('sitemap-avatars', from && 'is-inherited')} title={shown.map((p) => p.name || t('doc.unnamed')).join(', ')}>
+      {shown.slice(0, 3).map((p) => (
+        <PersonaDot key={p.id} persona={p} />
       ))}
       {shown.length > 3 && <span className="sitemap-avatar-more">+{shown.length - 3}</span>}
+    </span>
+  );
+}
+
+/** The personas that have their own version of the screen's expected content: a small square each. */
+function NoteVariants({ screen }: { screen: Screen }) {
+  const t = useT();
+  const project = useStore((s) => s.project);
+  const ids = Object.keys(screen.noteBy ?? {});
+  if (!ids.length) return null;
+  const personas = sitemapPersonas(project).filter((p) => ids.includes(p.id));
+  if (!personas.length) return null;
+  return (
+    <span className="sitemap-variants" title={t('sitemap.note.variants', { names: personas.map((p) => p.name || t('doc.unnamed')).join(', ') })}>
+      {personas.map((p) => (
+        <i key={p.id} style={{ background: p.color }} />
+      ))}
     </span>
   );
 }
@@ -466,7 +567,7 @@ function ExtraBadges({ screen }: { screen: Screen }) {
 }
 
 /** The same screens as a list: indented by level, with their modals and messages. */
-function SitemapList({ sitemap }: { sitemap: Sitemap }) {
+function SitemapList({ sitemap, shown }: { sitemap: Sitemap; shown: Shown }) {
   const t = useT();
   const project = useStore((s) => s.project);
   const folded = useStore((s) => s.folded);
@@ -476,6 +577,9 @@ function SitemapList({ sitemap }: { sitemap: Sitemap }) {
   const filter = useStore((s) => s.sitemapFilter);
   const applySitemap = useStore((s) => s.applySitemap);
   const rows = sm.listRows(sitemap, (id) => !!folded[id]);
+  // Seen as everyone: a column for each persona with its own expected content somewhere.
+  const variantIds = shown.as ? [] : sm.usedPersonas(sitemap).filter((id) => rows.some((r) => r.screen.noteBy?.[id]?.trim()));
+  const variants = sitemapPersonas(project).filter((p) => variantIds.includes(p.id));
   return (
     <table className="sitemap-list">
       <thead>
@@ -485,13 +589,23 @@ function SitemapList({ sitemap }: { sitemap: Sitemap }) {
           <th>{t('sitemap.col.status')}</th>
           <th>{t('sitemap.col.personas')}</th>
           <th>{t('sitemap.col.links')}</th>
-          <th>{t('sitemap.col.note')}</th>
+          <th>{shown.persona ? t('sitemap.col.noteFor', { name: shown.persona.name || t('doc.unnamed') }) : t('sitemap.col.note')}</th>
+          {variants.map((p) => (
+            <th key={p.id}>
+              <span className="sitemap-list-variant-head">
+                <PersonaDot persona={p} />
+                {t('sitemap.col.noteFor', { name: p.name || t('doc.unnamed') })}
+              </span>
+            </th>
+          ))}
         </tr>
       </thead>
       <tbody>
         {rows.flatMap(({ screen, depth, global }) => {
           const key = `screen:${screen.id}`;
-          const dimmed = !screenMatches(project, sitemap, screen, filter);
+          const dimmed = !screenMatches(project, sitemap, screen, filter) || (!shown.hide && !sm.seenBy(sitemap, screen.id, shown.as));
+          const ghost = shown.ghosts.has(screen.id);
+          const note = sm.screenNote(screen, shown.as);
           const isFolded = !!folded[screen.id];
           const indent = { paddingLeft: depth * 20 };
           const links = liveLinks(project, screen)
@@ -500,7 +614,7 @@ function SitemapList({ sitemap }: { sitemap: Sitemap }) {
             .map((r) => r.label);
           const also = sm.alsoFrom(sitemap, screen.id).map((a) => t('sitemap.also.short', { name: a.name || t('sitemap.untitled') }));
           const main = (
-            <tr key={screen.id} className={cls(sel === key && 'is-selected', dimmed && 'is-dimmed', global && 'is-global-row', sm.isModal(screen) && 'is-modal-row')} onClick={() => select(key)}>
+            <tr key={screen.id} className={cls(sel === key && 'is-selected', dimmed && 'is-dimmed', ghost && 'is-ghost-row', global && 'is-global-row', sm.isModal(screen) && 'is-modal-row')} onClick={() => select(key)}>
               <td>
                 <span className="sitemap-list-name" style={indent}>
                   {!global && screen.children.length > 0 ? (
@@ -539,7 +653,12 @@ function SitemapList({ sitemap }: { sitemap: Sitemap }) {
                 <ScreenAvatars sitemap={sitemap} id={screen.id} />
               </td>
               <td className="sitemap-list-muted">{[...links, ...also].join(', ') || '–'}</td>
-              <td className="sitemap-list-note">{screen.note || ''}</td>
+              <td className={cls('sitemap-list-note', note.own && 'is-own')}>{ghost ? t('sitemap.as.ghost') : note.text}</td>
+              {variants.map((p) => (
+                <td key={p.id} className="sitemap-list-note">
+                  {screen.noteBy?.[p.id] ?? ''}
+                </td>
+              ))}
             </tr>
           );
           const extras = (screen.extras ?? []).map((x) => (
@@ -550,7 +669,7 @@ function SitemapList({ sitemap }: { sitemap: Sitemap }) {
                   <span>{x.name || t(`sitemap.extra.${x.kind}`)}</span>
                 </span>
               </td>
-              <td className="sitemap-list-muted" colSpan={5}>
+              <td className="sitemap-list-muted" colSpan={5 + variants.length}>
                 {t('sitemap.extraOf', { kind: t(`sitemap.extra.${x.kind}`), screen: screen.name || t('sitemap.untitled') })}
               </td>
             </tr>

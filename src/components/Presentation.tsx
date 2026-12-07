@@ -3,7 +3,8 @@
 
 import { useEffect } from 'react';
 import { activeFlow, activeMap, activeSitemap, useMap, useStore, useT } from '../store';
-import { branchIds, findScreen, presentParts } from '../model/sitemap';
+import { branchIds, findScreen } from '../model/sitemap';
+import { sitemapPersonas, sitemapPlan } from '../model/sitemapPersonas';
 import { flowColumns, flowStepName } from '../model/flow';
 import { normalizePhases, phaseIndexOf } from '../model/ops';
 import { findDoc } from '../model/project';
@@ -96,8 +97,8 @@ function lastStep(project: Project, docId: string): number {
   if (doc?.kind === 'mission-map') return doc.map.steps.length - 1;
   if (doc?.kind === 'flow') return flowColumns(doc.flow).length - 1;
   if (doc?.kind === 'sitemap') {
-    const folded = useStore.getState().folded;
-    return presentParts(doc.sitemap, (id) => !!folded[id]).length - 1;
+    const { folded, sitemapAs } = useStore.getState();
+    return sitemapPlan(project, doc.sitemap, folded, sitemapAs).length - 1;
   }
   return -1;
 }
@@ -172,8 +173,14 @@ function showSitemapPart(step: number) {
   const board = boardRef.current;
   const canvas = board?.closest('.canvas');
   if (!sitemap || !board || !(canvas instanceof HTMLElement)) return;
-  const part = presentParts(sitemap, (id) => !!s.folded[id])[step];
+  const part = sitemapPlan(s.project, sitemap, s.folded, s.sitemapAs)[step];
   if (!part) return;
+  if (part.kind === 'overview') {
+    // The tree a persona sees, whole.
+    s.setZoom(fitZoom());
+    canvas.scrollTo({ left: 0, top: 0 });
+    return;
+  }
   const els: Element[] =
     part.kind === 'globals'
       ? Array.from(board.querySelectorAll('.sitemap-globals'))
@@ -222,8 +229,9 @@ export function PresentationBar() {
   const columns = isFlow && flow ? flowColumns(flow) : [];
   const sitemap = useStore((s) => activeSitemap(s));
   const folded = useStore((s) => s.folded);
+  const sitemapAs = useStore((s) => s.sitemapAs);
   const isSitemap = findDoc(project, docId)?.kind === 'sitemap';
-  const parts = isSitemap && sitemap ? presentParts(sitemap, (id) => !!folded[id]) : [];
+  const parts = isSitemap && sitemap ? sitemapPlan(project, sitemap, folded, sitemapAs) : [];
 
   // A whole document fits the window; a map's step is shown with the map's whole
   // height, centred; a flow's column larger, centred, the cards after it still hidden.
@@ -238,7 +246,8 @@ export function PresentationBar() {
       return;
     }
     if (isSitemap) {
-      requestAnimationFrame(() => showSitemapPart(step));
+      // Once the tree the step shows (a persona's) has been drawn and measured.
+      requestAnimationFrame(() => requestAnimationFrame(() => showSitemapPart(step)));
       return;
     }
     if (isFlow) {
@@ -324,21 +333,35 @@ export function PresentationBar() {
   );
 }
 
-/** What the bar says on a sitemap's branch or its global screens. */
+/** What the bar says on a sitemap's branch or its global screens, or the tree a persona sees. */
 function SitemapPartTitle({ label, several, step }: { label: string; several: boolean; step: number }) {
   const t = useT();
   const sitemap = useStore((s) => activeSitemap(s));
   const folded = useStore((s) => s.folded);
+  const project = useStore((s) => s.project);
+  const sitemapAs = useStore((s) => s.sitemapAs);
   if (!sitemap) return null;
-  const parts = presentParts(sitemap, (id) => !!folded[id]);
+  const parts = sitemapPlan(project, sitemap, folded, sitemapAs);
   const part = parts[step];
-  const branches = parts.filter((p) => p.kind === 'branch').length;
-  const prefix = several ? `${label} · ` : '';
   if (!part) return null;
+  const persona = part.as ? sitemapPersonas(project).find((p) => p.id === part.as) : undefined;
+  const who = persona ? `${persona.name || t('doc.unnamed')} · ` : '';
+  // Branches are counted among those of the same persona.
+  const mine = parts.filter((p) => p.as === part.as);
+  const branches = mine.filter((p) => p.kind === 'branch');
+  const prefix = several ? `${label} · ` : '';
+  if (part.kind === 'overview') {
+    return (
+      <>
+        <span className="present-kicker">{`${prefix}${t('present.overview')}`}</span>
+        <span className="present-name">{t('sitemap.present.as', { name: persona?.name || t('doc.unnamed') })}</span>
+      </>
+    );
+  }
   if (part.kind === 'globals') {
     return (
       <>
-        <span className="present-kicker">{label}</span>
+        <span className="present-kicker">{`${label}${persona ? ` · ${persona.name || t('doc.unnamed')}` : ''}`}</span>
         <span className="present-name">{t('sitemap.present.globals')}</span>
       </>
     );
@@ -348,7 +371,8 @@ function SitemapPartTitle({ label, several, step }: { label: string; several: bo
     <>
       <span className="present-kicker">
         {prefix}
-        {t('sitemap.present.branch', { n: step + 1, total: branches })}
+        {who}
+        {t('sitemap.present.branch', { n: branches.indexOf(part) + 1, total: branches.length })}
       </span>
       <span className="present-name">{screen?.name || t('sitemap.untitled')}</span>
     </>

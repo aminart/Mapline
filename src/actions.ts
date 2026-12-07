@@ -9,7 +9,8 @@ import { boardRef } from './components/Board';
 import { layoutOffset, measureLayout, nextFrame, renderBoardCanvas, withExportLayout, type BoardLayout, type RenderOptions } from './lib/exportImage';
 import { boardShapes, sliceShapes, type Shape } from './lib/boardShapes';
 import { crop, pdfDocument, planPhasePages, sitemapPdfDocument, type BranchArea, type PdfLayout, type SitemapPdfLayout } from './lib/exportPdf';
-import { branchIds, findScreen, presentParts, sitemapStats } from './model/sitemap';
+import { branchIds, findScreen, presentParts, sitemapStats, viewAs } from './model/sitemap';
+import { knownAs, presentPersonas, sitemapPersonas } from './model/sitemapPersonas';
 import { pptxDocument, type Slide } from './lib/exportPptx';
 import { copyPng, jpegBlob, pngBlob, type ExportFormat } from './lib/exportFormats';
 import { buildCsv } from './lib/exportCsv';
@@ -321,7 +322,24 @@ async function renderForExport(opts: RenderOptions): Promise<{ canvas: HTMLCanva
 
 /** Exports the active project; returns false if it failed. */
 export function exportBoard(opts: ExportOptions): Promise<boolean> {
-  return withBusy(t('export.working'), () => exportNow(opts));
+  return withBusy(t('export.working'), async () => {
+    // A sitemap seen as a persona exports only what that persona reaches.
+    useStore.setState({ sitemapExporting: true });
+    try {
+      return await exportNow(opts);
+    } finally {
+      useStore.setState({ sitemapExporting: false });
+    }
+  });
+}
+
+/** The persona a sitemap is exported as, after the document's name: « Arborescence - Léa ». */
+function seenAsName(): string {
+  const { project, sitemapAs, docId } = useStore.getState();
+  if (findDoc(project, docId)?.kind !== 'sitemap') return '';
+  const as = knownAs(project, sitemapAs);
+  const p = as ? sitemapPersonas(project).find((x) => x.id === as) : undefined;
+  return p ? ` - ${p.name || t('doc.unnamed')}` : '';
 }
 
 async function exportNow(opts: ExportOptions): Promise<boolean> {
@@ -331,7 +349,7 @@ async function exportNow(opts: ExportOptions): Promise<boolean> {
   // Sheets and flows export as one picture, named after the project and the document.
   const single = findDoc(state.project, state.docId)?.kind !== 'mission-map';
   const projectTitle = state.project.title || t('app.untitled');
-  const title = single ? `${projectTitle} - ${docLabel(state.project, state.docId)}` : projectTitle;
+  const title = single ? `${projectTitle} - ${docLabel(state.project, state.docId)}${seenAsName()}` : projectTitle;
   try {
     if (opts.format === 'csv') {
       const labels = { objective: t('board.objective'), phases: t('board.phases'), steps: t('export.csvSteps'), storyboard: t('sb.title'), note: t('note.title'), or: t('board.or'), info: t('info.title'), needs: t('needs.needs'), pains: t('needs.pains') };
@@ -424,7 +442,10 @@ async function exportSitemapPdf(opts: ExportOptions, title: string, sitemap: Sit
     const { canvas, layout } = await renderForExport(opts);
     const doc = boardRef.current;
     if (!doc) throw new Error(t('file.exportFailed'));
-    const stats = sitemapStats(sitemap);
+    const { project, sitemapAs } = useStore.getState();
+    const as = knownAs(project, sitemapAs);
+    const view = as ? viewAs(sitemap, as) : null;
+    const stats = view ? sitemapStats(view.sitemap, view.ghosts) : sitemapStats(sitemap);
     const summary = `${stats.total} ${t('sitemap.total')} · ${t('sitemap.toDo', { views: stats.status.new + stats.status.redo, extras: stats.extrasToDo })}`;
     const pdf = await sitemapPdfDocument({
       canvas,
@@ -521,6 +542,9 @@ async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
   const picked = project.docs.filter((d) => !opts.htmlDocs || opts.htmlDocs.includes(d.id));
   if (!picked.length) throw new Error(t('export.html.none'));
   const several = picked.length > 1;
+  // A sitemap presented persona by persona makes a page of the HTML more per persona: where each document starts.
+  const pagesOf = (d: (typeof picked)[number]) => (d.kind === 'sitemap' ? 1 + presentPersonas(project, d.sitemap).length : 1);
+  const firstPage = (d: (typeof picked)[number]) => picked.slice(0, picked.indexOf(d)).reduce((n, x) => n + pagesOf(x), 0);
   const docs: HtmlDoc[] = [];
   const render = { ...opts, transparent: false, flat: false };
   try {
@@ -553,7 +577,7 @@ async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
               name: step.title || t('board.step', { n: i + 1 }),
               rects,
               box: boundsOf(rects),
-              flows: detail.map((f) => ({ doc: picked.indexOf(f), text: t('present.flow', { name: f.name || t('flow.default') }) })),
+              flows: detail.map((f) => ({ doc: firstPage(f), text: t('present.flow', { name: f.name || t('flow.default') }) })),
             };
           });
           if (total > 0) {
@@ -587,37 +611,52 @@ async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
           await nextFrame();
           await nextFrame();
         }
+        const asBefore = useStore.getState().sitemapAs;
+        const personas = presentPersonas(project, doc.sitemap);
+        // Persona by persona: the whole tree first, then each persona's; else as seen in the app.
+        const shots: (Id | null)[] = personas.length ? [null, ...personas] : [knownAs(project, asBefore)];
+        const all = sitemapPersonas(project);
         try {
-          const folded = useStore.getState().folded;
-          const parts = presentParts(doc.sitemap, (id) => !!folded[id]);
-          const c = await captureSitemapForHtml(
-            boardRef.current ?? board,
-            render,
-            parts.map((p) => (p.kind === 'globals' ? { kind: 'globals' as const } : { kind: 'branch' as const, ids: [...branchIds(doc.sitemap, p.id)] })),
-          );
-          const branches = parts.filter((p) => p.kind === 'branch').length;
-          docs.push({
-            kind: 'sitemap',
-            width: c.width,
-            height: c.height,
-            image: c.image,
-            base: parts.length ? c.base : undefined,
-            layer: { x: 0, y: 0 },
-            arrows: [],
-            labels: [],
-            overview: { kicker: parts.length ? `${where} · ${t('present.overview')}` : where, name: projectTitle },
-            steps: parts.map((p, i) => ({
-              id: p.kind === 'globals' ? 'globals' : p.id,
-              kicker: p.kind === 'globals' ? label : `${prefix}${t('sitemap.present.branch', { n: i + 1, total: branches })}`,
-              name: p.kind === 'globals' ? t('sitemap.present.globals') : findScreen(doc.sitemap, p.id)?.screen.name || t('sitemap.untitled'),
-              rects: [c.parts[i]],
-              box: c.parts[i],
-              flows: [],
-            })),
-            flowBox: [0, 0, c.width, c.height],
-            columns: [],
-          });
+          for (const as of shots) {
+            useStore.setState({ sitemapAs: as, sitemapExporting: true });
+            await nextFrame();
+            await nextFrame();
+            const folded = useStore.getState().folded;
+            const view = as ? viewAs(doc.sitemap, as).sitemap : doc.sitemap;
+            const overviewOnly = personas.length > 0 && as === null;
+            const parts = overviewOnly ? [] : presentParts(doc.sitemap, (id) => !!folded[id], { as });
+            const c = await captureSitemapForHtml(
+              boardRef.current ?? board,
+              render,
+              parts.map((p) => (p.kind === 'branch' ? { kind: 'branch' as const, ids: [...branchIds(view, p.id)] } : { kind: 'globals' as const })),
+            );
+            const branches = parts.filter((p) => p.kind === 'branch');
+            const persona = as ? all.find((p) => p.id === as) : undefined;
+            const name = persona ? persona.name || t('doc.unnamed') : '';
+            docs.push({
+              kind: 'sitemap',
+              width: c.width,
+              height: c.height,
+              image: c.image,
+              base: parts.length ? c.base : undefined,
+              layer: { x: 0, y: 0 },
+              arrows: [],
+              labels: [],
+              overview: { kicker: parts.length ? `${where} · ${t('present.overview')}` : where, name: persona ? t('sitemap.present.as', { name }) : projectTitle },
+              steps: parts.map((p, i) => ({
+                id: p.kind === 'branch' ? p.id : 'globals',
+                kicker: p.kind === 'branch' ? `${prefix}${name ? `${name} · ` : ''}${t('sitemap.present.branch', { n: branches.indexOf(p) + 1, total: branches.length })}` : `${label}${name ? ` · ${name}` : ''}`,
+                name: p.kind === 'branch' ? findScreen(doc.sitemap, p.id)?.screen.name || t('sitemap.untitled') : t('sitemap.present.globals'),
+                rects: [c.parts[i]],
+                box: c.parts[i],
+                flows: [],
+              })),
+              flowBox: [0, 0, c.width, c.height],
+              columns: [],
+            });
+          }
         } finally {
+          useStore.setState({ sitemapAs: asBefore });
           if (viewBefore !== 'tree') useStore.getState().setSitemapView(viewBefore);
         }
       } else {

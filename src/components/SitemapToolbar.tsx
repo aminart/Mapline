@@ -1,16 +1,15 @@
 // Mapline Copyright (C) 2026 Albane Minart
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { activeSitemap, selectedKeys, useStore, useT } from '../store';
 import * as sm from '../model/sitemap';
-import { projectPersonas } from '../model/project';
-import { personaAccent } from '../model/theme';
+import { knownAs, presentPersonas, sitemapPersonas } from '../model/sitemapPersonas';
 import type { Id, Project, Screen, ScreenLink, ScreenStatus, Sitemap } from '../model/types';
 import { docLabel } from '../actions';
-import { ExtraMark, liveLinks, resolveScreenLink } from './SitemapView';
+import { ExtraMark, PersonaDot, liveLinks, resolveScreenLink } from './SitemapView';
 import { IconButton, ToolMenu } from './ToolControls';
-import { AddChildIcon, AddSiblingIcon, CloseIcon, CollapseIcon, ExpandIcon, FilterIcon, GlobeIcon, LinkIcon, ListIcon, NoteIcon, SitemapIcon, TrashIcon } from './Icons';
+import { AddChildIcon, AddSiblingIcon, CloseIcon, CollapseIcon, ExpandIcon, FilterIcon, GlobeIcon, LinkIcon, ListIcon, NoteIcon, PersonIcon, SitemapIcon, TrashIcon } from './Icons';
 import { cls } from './cls';
 import { boardRef } from './Board';
 
@@ -73,6 +72,7 @@ export function SitemapToolbar() {
         <CollapseIcon />
       </IconButton>
       <div className="divider" />
+      <AsMenu sitemap={sitemap} />
       <FilterMenu />
       <div className="divider" />
       {picked > 1 ? <ManyControls n={picked} /> : place ? <ScreenControls sitemap={sitemap} screen={place.screen} global={place.global} /> : <span className="hint">{t('sitemap.hint')}</span>}
@@ -85,18 +85,14 @@ function FilterMenu() {
   const t = useT();
   const filter = useStore((s) => s.sitemapFilter);
   const setFilter = useStore((s) => s.setSitemapFilter);
-  const project = useStore((s) => s.project);
-  const personas = projectPersonas(project);
-  const options: { key: string; label: string }[] = [
-    ...(['all', 'new', 'redo', 'existing', 'flow', 'map', 'none', 'extras', 'modal'] as const).map((k) => ({ key: k, label: t(`sitemap.filter.${k}`) })),
-    ...personas.map((p) => ({ key: `persona:${p.persona.id}`, label: t('sitemap.filter.persona', { name: p.persona.name || t('doc.unnamed') }) })),
-  ];
+  // Personas have their own menu: « Voir comme ».
+  const options: { key: string; label: string }[] = (['all', 'new', 'redo', 'existing', 'flow', 'map', 'none', 'extras', 'modal'] as const).map((k) => ({ key: k, label: t(`sitemap.filter.${k}`) }));
   const current = options.find((o) => o.key === filter) ?? options[0];
   return (
     <ToolMenu
       label={t('sitemap.filter')}
       title={`${t('sitemap.filter')} : ${current.label}`}
-      className={cls(filter !== 'all' && 'is-filtering')}
+      className={cls('sitemap-filter-menu', filter !== 'all' && 'is-filtering')}
       face={
         <>
           <FilterIcon />
@@ -119,6 +115,87 @@ function FilterMenu() {
               {o.label}
             </button>
           ))}
+        </div>
+      )}
+    </ToolMenu>
+  );
+}
+
+/**
+ * « Voir comme » : the sitemap as one persona sees it. What it doesn't reach
+ * is dimmed or hidden; presenting can go persona by persona.
+ */
+function AsMenu({ sitemap }: { sitemap: Sitemap }) {
+  const t = useT();
+  const project = useStore((s) => s.project);
+  const as = useStore((s) => knownAs(s.project, s.sitemapAs));
+  const mode = useStore((s) => s.sitemapAsMode);
+  const setAs = useStore((s) => s.setSitemapAs);
+  const applySitemap = useStore((s) => s.applySitemap);
+  // The personas the sitemap names on its screens: the others reach only the screens for everyone.
+  const used = new Set(sm.usedPersonas(sitemap));
+  const personas = sitemapPersonas(project).filter((p) => used.has(p.id) || p.id === as);
+  const current = personas.find((p) => p.id === as);
+  const presenting = presentPersonas(project, sitemap);
+  const togglePresent = (id: Id) => {
+    const next = presenting.includes(id) ? presenting.filter((p) => p !== id) : personas.map((p) => p.id).filter((p) => p === id || presenting.includes(p));
+    applySitemap((m) => sm.setPresentAs(m, next));
+  };
+  return (
+    <ToolMenu
+      label={t('sitemap.as')}
+      title={current ? t('sitemap.as.seeAs', { name: current.name || t('doc.unnamed') }) : t('sitemap.as')}
+      className={cls('sitemap-as-menu', current && 'is-filtering')}
+      face={
+        <>
+          {current ? <PersonaDot persona={current} className="persona-chip-dot" /> : <PersonIcon />}
+          <span className="tool-pill-text">{current ? current.name || t('doc.unnamed') : t('sitemap.as')}</span>
+        </>
+      }
+    >
+      {() => (
+        <div className="sitemap-menu sitemap-as-panel" role="group" aria-label={t('sitemap.as')}>
+          <span className="tool-kind">{t('sitemap.as')}</span>
+          {personas.length === 0 ? (
+            <span className="hint">{t('sitemap.as.none')}</span>
+          ) : (
+            <>
+              <div className="menu-list">
+                <button className={cls('menu-item', !as && 'is-on')} aria-pressed={!as} onClick={() => setAs(null)}>
+                  {t('sitemap.as.everyone')}
+                </button>
+                {personas.map((p) => (
+                  <button key={p.id} className={cls('menu-item sitemap-as-item', as === p.id && 'is-on')} aria-pressed={as === p.id} onClick={() => setAs(p.id)}>
+                    <PersonaDot persona={p} className="persona-chip-dot" />
+                    <span>{p.name || t('doc.unnamed')}</span>
+                    {p.free && <span className="muted-sm">{t('sitemap.as.free')}</span>}
+                  </button>
+                ))}
+              </div>
+              <div className="sitemap-as-mode">
+                <span className="muted-sm">{t('sitemap.as.others')}</span>
+                <div className="segmented" role="group" aria-label={t('sitemap.as.others')}>
+                  {(['dim', 'hide'] as const).map((m) => (
+                    <button key={m} className={cls(mode === m && 'is-on')} aria-pressed={mode === m} onClick={() => setAs(as, m)}>
+                      {t(`sitemap.as.${m}`)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <span className="muted-sm">{t('sitemap.as.hint')}</span>
+              <div className="sitemap-as-present">
+                <span className="tool-kind">{t('sitemap.as.present')}</span>
+                <span className="muted-sm">{t('sitemap.as.presentHint')}</span>
+                {personas.map((p) => (
+                  <label key={p.id} className="sitemap-as-check">
+                    <input type="checkbox" checked={presenting.includes(p.id)} onChange={() => togglePresent(p.id)} />
+                    <PersonaDot persona={p} className="persona-chip-dot" />
+                    {p.name || t('doc.unnamed')}
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
     </ToolMenu>
@@ -189,29 +266,57 @@ function KindMenu({ screen }: { screen: Screen }) {
   );
 }
 
-/** What the screen should show, written in a menu: shown on the card and in the list. */
-function NoteMenu({ screen }: { screen: Screen }) {
+/**
+ * What the screen should show, written in a menu: shown on the card and in
+ * the list. One common version, and where it differs, one per persona.
+ */
+function NoteMenu({ sitemap, screen }: { sitemap: Sitemap; screen: Screen }) {
   const t = useT();
   const applySitemap = useStore((s) => s.applySitemap);
-  const has = !!screen.note?.trim();
+  const project = useStore((s) => s.project);
+  const as = useStore((s) => knownAs(s.project, s.sitemapAs));
+  const all = sitemapPersonas(project);
+  // The screen's personas (every one when it has none), and those already with a version of their own.
+  const own = sm.screenPersonas(sitemap, screen.id).ids;
+  const tabs = all.filter((p) => (own.length ? own.includes(p.id) : true) || screen.noteBy?.[p.id]);
+  const [picked, setTab] = useState<Id | null>(as && tabs.some((p) => p.id === as) ? as : null);
+  const tab = picked && tabs.some((p) => p.id === picked) ? picked : null;
+  const persona = tabs.find((p) => p.id === tab);
+  const has = !!screen.note?.trim() || Object.keys(screen.noteBy ?? {}).length > 0;
+  const value = tab ? (screen.noteBy?.[tab] ?? '') : (screen.note ?? '');
   return (
-    <ToolMenu label={t('sitemap.note')} title={has ? `${t('sitemap.note')} : ${screen.note}` : t('sitemap.note')} className={cls(has && 'is-filled')} face={<NoteIcon size={14} />}>
+    <ToolMenu label={t('sitemap.note')} title={has ? `${t('sitemap.note')} : ${screen.note ?? ''}` : t('sitemap.note')} className={cls(has && 'is-filled')} face={<NoteIcon size={14} />}>
       {() => (
         <div className="sitemap-menu sitemap-note-menu" role="group" aria-label={t('sitemap.note')}>
           <span className="tool-kind">{t('sitemap.note')}</span>
+          {tabs.length > 0 && (
+            <div className="sitemap-note-tabs" role="tablist" aria-label={t('sitemap.note.versions')}>
+              <button role="tab" aria-selected={!tab} className={cls(!tab && 'is-on')} onClick={() => setTab(null)}>
+                {t('sitemap.note.common')}
+              </button>
+              {tabs.map((p) => (
+                <button key={p.id} role="tab" aria-selected={tab === p.id} className={cls(tab === p.id && 'is-on', screen.noteBy?.[p.id] && 'has-own')} title={screen.noteBy?.[p.id] ? undefined : t('sitemap.note.add', { name: p.name || t('doc.unnamed') })} onClick={() => setTab(p.id)}>
+                  <i style={{ background: p.color }} />
+                  {p.name || t('doc.unnamed')}
+                </button>
+              ))}
+            </div>
+          )}
           <textarea
+            key={tab ?? 'common'}
             className="text-field sitemap-note-field"
-            aria-label={t('sitemap.note')}
-            placeholder={t('sitemap.notePlaceholder')}
+            aria-label={persona ? t('sitemap.col.noteFor', { name: persona.name || t('doc.unnamed') }) : t('sitemap.note')}
+            placeholder={persona ? t('sitemap.note.forPlaceholder', { name: persona.name || t('doc.unnamed') }) : t('sitemap.notePlaceholder')}
             rows={5}
             autoFocus
-            value={screen.note ?? ''}
+            value={value}
             onChange={(e) => {
               const note = e.target.value;
-              applySitemap((m) => sm.setScreenNote(m, screen.id, note), { coalesce: `screen-note:${screen.id}` });
+              if (tab) applySitemap((m) => sm.setScreenNoteFor(m, screen.id, tab, note), { coalesce: `screen-note:${screen.id}:${tab}` });
+              else applySitemap((m) => sm.setScreenNote(m, screen.id, note), { coalesce: `screen-note:${screen.id}` });
             }}
           />
-          <span className="muted-sm">{t('sitemap.noteHint')}</span>
+          <span className="muted-sm">{tab ? t('sitemap.note.forHint') : tabs.length ? t('sitemap.note.commonHint') : t('sitemap.noteHint')}</span>
         </div>
       )}
     </ToolMenu>
@@ -329,7 +434,7 @@ function ScreenControls({ sitemap, screen, global }: { sitemap: Sitemap; screen:
       >
         <GlobeIcon />
       </button>
-      <NoteMenu screen={screen} />
+      <NoteMenu sitemap={sitemap} screen={screen} />
       <PersonasMenu sitemap={sitemap} screen={screen} />
       <LinksMenu screen={screen} />
       <AlsoMenu sitemap={sitemap} screen={screen} />
@@ -351,21 +456,38 @@ function PersonasMenu({ sitemap, screen }: { sitemap: Sitemap; screen: Screen })
   const t = useT();
   const project = useStore((s) => s.project);
   const applySitemap = useStore((s) => s.applySitemap);
-  const personas = projectPersonas(project);
+  const personas = sitemapPersonas(project);
   if (personas.length === 0) return null;
   const { ids, from } = sm.screenPersonas(sitemap, screen.id);
-  const shown = ids.flatMap((pid) => personas.filter((p) => p.persona.id === pid));
+  const shown = ids.flatMap((pid) => personas.filter((p) => p.id === pid));
+  const chip = (p: (typeof personas)[number]) => {
+    const on = ids.includes(p.id);
+    const name = p.name || t('doc.unnamed');
+    return (
+      <button
+        key={p.id}
+        className={cls('persona-chip', on && 'is-on', on && from && 'is-inherited')}
+        aria-pressed={on}
+        title={on ? t('flow.removePersona', { name }) : t('flow.addPersona', { name })}
+        onClick={() => applySitemap((m) => sm.toggleScreenPersona(m, screen.id, p.id))}
+      >
+        <PersonaDot persona={p} className="persona-chip-dot" />
+        {name}
+      </button>
+    );
+  };
+  const fromSheets = personas.filter((p) => !p.free);
+  const free = personas.filter((p) => p.free);
   return (
     <ToolMenu
       label={t('sitemap.personas')}
       title={from ? t('sitemap.inheritedHint', { name: from.name || t('sitemap.untitled') }) : t('sitemap.personas')}
+      className={cls('sitemap-personas-menu', shown.length > 0 && 'has-faces')}
       face={
         <>
           <span className={cls('avatar-stack', from && 'is-inherited')}>
-            {shown.slice(0, 3).map(({ persona, style, photo }) => (
-              <span key={persona.id} className="persona-chip-dot" style={{ background: personaAccent(persona.color, style).accent }}>
-                {photo ? <img src={photo} alt="" /> : (persona.name || t('doc.unnamed')).charAt(0).toUpperCase()}
-              </span>
+            {shown.slice(0, 3).map((p) => (
+              <PersonaDot key={p.id} persona={p} className="persona-chip-dot" />
             ))}
             {shown.length > 3 && <span className="avatar-more">+{shown.length - 3}</span>}
           </span>
@@ -375,27 +497,15 @@ function PersonasMenu({ sitemap, screen }: { sitemap: Sitemap; screen: Screen })
     >
       {() => (
         <div className="flow-persona-picks" role="group" aria-label={t('sitemap.personas')}>
-          <div className="persona-chips persona-chips-list">
-            {personas.map(({ persona, style, photo }) => {
-              const on = ids.includes(persona.id);
-              const name = persona.name || t('doc.unnamed');
-              return (
-                <button
-                  key={persona.id}
-                  className={cls('persona-chip', on && 'is-on', on && from && 'is-inherited')}
-                  aria-pressed={on}
-                  title={on ? t('flow.removePersona', { name }) : t('flow.addPersona', { name })}
-                  onClick={() => applySitemap((m) => sm.toggleScreenPersona(m, screen.id, persona.id))}
-                >
-                  <span className="persona-chip-dot" style={{ background: personaAccent(persona.color, style).accent }}>
-                    {photo ? <img src={photo} alt="" /> : name.charAt(0).toUpperCase()}
-                  </span>
-                  {name}
-                </button>
-              );
-            })}
-          </div>
+          <div className="persona-chips persona-chips-list">{fromSheets.map(chip)}</div>
+          {free.length > 0 && (
+            <>
+              <span className="muted-sm">{t('sitemap.personas.free')}</span>
+              <div className="persona-chips persona-chips-list">{free.map(chip)}</div>
+            </>
+          )}
           {from && <span className="hint">{t('sitemap.inheritedHint', { name: from.name || t('sitemap.untitled') })}</span>}
+          {!from && ids.length === 0 && <span className="hint">{t('sitemap.personas.everyone')}</span>}
           {screen.personaIds && (
             <button className="btn btn-sm" onClick={() => applySitemap((m) => sm.inheritScreenPersonas(m, screen.id))}>
               {t('sitemap.inheritBack')}
