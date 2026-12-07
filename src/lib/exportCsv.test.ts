@@ -4,9 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildCsv } from './exportCsv';
 import { exampleBlueprint } from '../model/fixtures';
-import { addAlternative, addDivider, addTag, activityKey, altKey, DIVIDER_TOP, setActivityNote, setActivityText, addTextRow, setTextCell, setTextRow, setJoiner } from '../model/ops';
+import { addAlternative, addDivider, addTag, activityKey, altKey, DIVIDER_TOP, setActivityNote, setActivityText, addTextRow, setTextCell, setTextRow, setJoiner, setNeeds, showNeeds } from '../model/ops';
 
-const labels = { objective: 'Objectif', phases: 'Phases', steps: 'Étapes', storyboard: 'Storyboard', note: 'Note', or: 'ou', info: 'Infos' };
+const labels = { objective: 'Objectif', phases: 'Phases', steps: 'Étapes', storyboard: 'Storyboard', note: 'Note', or: 'ou', info: 'Infos', needs: 'Besoins', pains: 'Frustrations' };
 
 describe('buildCsv', () => {
   it('lays out steps as columns and personas as rows', () => {
@@ -54,4 +54,17 @@ describe('buildCsv', () => {
     doc.objective = 'Dire "oui", vite';
     expect(buildCsv(doc, labels, ',')).toContain('"Dire ""oui"", vite"');
   });
+
+  it('lists a persona\'s needs and frustrations under their row when shown', () => {
+    let doc = exampleBlueprint();
+    const p = doc.personas[0];
+    doc = setNeeds(doc, p.id, doc.steps[1].id, 'needs', 'Un créneau rapide');
+    doc = setNeeds(doc, p.id, doc.steps[3].id, 'pains', 'Attente\nBruit');
+    expect(buildCsv(doc, labels, ';')).not.toContain('Besoins');
+    const lines = buildCsv(showNeeds(doc, p.id, true), labels, ';').split('\r\n');
+    const row = lines.findIndex((l) => l.startsWith(`${p.name} (`) || l.startsWith(`${p.name};`));
+    expect(lines[row + 1]).toBe(`${p.name} · Besoins;;Un créneau rapide;;;`);
+    expect(lines[row + 2].startsWith(`${p.name} · Frustrations;;;;"Attente`)).toBe(true);
+  });
 });
+
