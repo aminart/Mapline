@@ -23,6 +23,94 @@ function sample(): Sitemap {
 const names = (list: Screen[]): unknown[] => list.map((s) => (s.children.length ? [s.id, names(s.children)] : s.id));
 
 describe('sitemap', () => {
+  it('tags a box as a modal: counted with the modals, not with the screens to plan', () => {
+    let m = sm.setScreenKind(sample(), 'item', 'modal');
+    expect(sm.findScreen(m, 'item')!.screen.kind).toBe('modal');
+    const stats = sm.sitemapStats(m);
+    expect(stats.total).toBe(6);
+    expect(stats.modals).toBe(1);
+    expect(stats.extras).toBe(1);
+    expect(stats.extrasToDo).toBe(1);
+    expect(stats.levels).toEqual([1, 2, 3]);
+    m = sm.setScreenKind(m, 'item', 'screen');
+    expect('kind' in sm.findScreen(m, 'item')!.screen).toBe(false);
+  });
+
+  it('keeps a note on what a screen should show, an empty one dropped', () => {
+    let m = sm.setScreenNote(sample(), 'shop', 'Filtres, tri, 24 produits par page');
+    expect(sm.findScreen(m, 'shop')!.screen.note).toBe('Filtres, tri, 24 produits par page');
+    m = sm.setScreenNote(m, 'shop', '  ');
+    expect('note' in sm.findScreen(m, 'shop')!.screen).toBe(false);
+  });
+
+  it('gives a screen a second way in, never from itself or the screen above it', () => {
+    let m = sm.addAlso(sample(), 'orders', 'item');
+    expect(sm.alsoFrom(m, 'orders').map((s) => s.id)).toEqual(['item']);
+    expect(sm.alsoCandidates(m, 'orders').map((p) => p.screen.id)).not.toContain('account');
+    expect(sm.alsoCandidates(m, 'orders').map((p) => p.screen.id)).not.toContain('item');
+    expect(sm.addAlso(m, 'orders', 'orders')).toBe(m);
+    // Gone with the screen it came from.
+    m = sm.removeScreen(m, 'shop');
+    expect('also' in sm.findScreen(m, 'orders')!.screen).toBe(false);
+    m = sm.removeAlso(sm.addAlso(sample(), 'orders', 'login'), 'orders', 'login');
+    expect(sm.alsoFrom(m, 'orders')).toEqual([]);
+  });
+
+  it('copies screens with the screens under them, pasted with new ids after the selected one', () => {
+    const base = sm.addAlso(sm.addScreenExtra(sample(), 'list', 'modal', 'Filtres').sitemap, 'item', 'list');
+    const copied = sm.copyScreens(base, ['shop', 'item']);
+    // Item comes with Shop.
+    expect(copied.map((s) => s.id)).toEqual(['shop']);
+    const r = sm.pasteScreens(base, copied, 'account');
+    const home = r.sitemap.roots[0];
+    expect(home.children.map((s) => s.name)).toEqual(['shop', 'account', 'shop']);
+    const pasted = home.children[2];
+    expect(r.ids).toEqual([pasted.id]);
+    expect(pasted.id).not.toBe('shop');
+    expect(pasted.children.map((s) => s.name)).toEqual(['list', 'item']);
+    // The second way follows the copy of its screen; extras get ids of their own.
+    expect(pasted.children[1].also).toEqual([pasted.children[0].id]);
+    expect(pasted.children[0].extras![0].id).not.toBe(base.roots[0].children[0].children[0].extras![0].id);
+    // Nothing selected: at the end of the top level. Next to a global screen: global, flattened.
+    expect(sm.pasteScreens(base, copied, null).sitemap.roots).toHaveLength(2);
+    const g = sm.pasteScreens(base, copied, 'login').sitemap;
+    expect(g.globals.map((s) => s.name)).toEqual(['login', 'shop', 'list', 'item']);
+    expect(g.globals.every((s) => s.children.length === 0)).toBe(true);
+  });
+
+  it('leaves out personas and links unknown to the project pasted into', () => {
+    let m = sm.toggleScreenPersona(sample(), 'shop', 'p1');
+    m = sm.addScreenLink(m, 'shop', { kind: 'node', docId: 'flowA', id: 'n1' });
+    const r = sm.pasteScreens(m, sm.copyScreens(m, ['shop']), null, { persona: () => false, doc: () => false });
+    const pasted = sm.findScreen(r.sitemap, r.ids[0])!.screen;
+    expect(pasted.personaIds).toBeUndefined();
+    expect(pasted.links).toBeUndefined();
+  });
+
+  it('duplicates screens right after themselves', () => {
+    const r = sm.duplicateScreens(sample(), ['list', 'orders']);
+    const byName = (list: Screen[]): unknown[] => list.map((s) => (s.children.length ? [s.name, byName(s.children)] : s.name));
+    expect(byName(r.sitemap.roots)).toEqual([['home', [['shop', ['list', 'list', 'item']], ['account', ['orders', 'orders']]]]]);
+    expect(r.ids).toHaveLength(2);
+  });
+
+  it('presents a sitemap branch by branch, then its global screens', () => {
+    expect(sm.presentParts(sample(), () => false)).toEqual([{ kind: 'branch', id: 'shop' }, { kind: 'branch', id: 'account' }, { kind: 'globals' }]);
+    expect(sm.presentParts(sample(), (id) => id === 'home')).toEqual([{ kind: 'globals' }]);
+    expect([...sm.branchIds(sample(), 'shop')]).toEqual(['shop', 'list', 'item']);
+  });
+
+  it('reads the new fields back from a file', () => {
+    let m = sm.setScreenKind(sample(), 'item', 'modal');
+    m = sm.setScreenNote(m, 'item', 'Photos, prix');
+    m = sm.addAlso(m, 'item', 'orders');
+    const project = createSitemapProject('fr');
+    const doc = { ...project.docs[0], sitemap: m } as typeof project.docs[0];
+    const back = parse(serialize({ ...project, docs: [doc] }));
+    const item = sm.findScreen((back.docs[0] as { sitemap: typeof m }).sitemap, 'item')!.screen;
+    expect(item).toMatchObject({ kind: 'modal', note: 'Photos, prix', also: ['orders'] });
+  });
+
   it('counts screens by level, the global ones apart, and what is to make', () => {
     let m = sample();
     m = sm.setScreen(m, 'home', { status: 'existing' });

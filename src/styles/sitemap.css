@@ -623,3 +623,118 @@
   align-items: center;
   gap: 6px;
 }
+
+/* Expected content, modal boxes, second paths */
+
+.sitemap-note {
+  margin: -2px 0 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+.sitemap-kind-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  line-height: 17px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--x-modal);
+  background: var(--x-modal-soft);
+  white-space: nowrap;
+}
+/* A modal opens over a screen: a second sheet shows under it. */
+.sitemap-card.is-modal {
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 -1px var(--card-bg), 4px 4px 0 0 var(--x-modal);
+}
+.sitemap-card.is-modal.is-selected {
+  box-shadow: 0 0 0 2px var(--accent), 4px 4px 0 -1px var(--card-bg), 4px 4px 0 0 var(--x-modal);
+}
+.sitemap-also {
+  white-space: nowrap;
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sitemap-also-glyph {
+  font-size: 13px;
+  line-height: 1;
+}
+.sitemap-also-lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+}
+.sitemap-also-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  stroke-dasharray: 5 4;
+  stroke-linecap: round;
+}
+.sitemap-also-tip {
+  fill: var(--accent);
+}
+.sitemap-note-menu .sitemap-note-field {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 96px;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.sitemap-kind-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+}
+.tool-menu.is-filled .tool-pill {
+  color: var(--accent);
+}
+.sitemap-list-note {
+  max-width: 280px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre-line;
+}
+
+/* Presenting a branch: the rest of the sitemap stays faint. */
+
+.sitemap-doc.is-presenting .sitemap-fold,
+.sitemap-doc.is-presenting .sitemap-globals-drop {
+  visibility: hidden;
+}
+.sitemap-card.is-out,
+.sitemap-line.is-out,
+.sitemap-also-line.is-out {
+  opacity: 0.18;
+}
+.sitemap-doc.has-focus:not(.focus-globals) .sitemap-globals,
+.sitemap-doc.focus-globals .sitemap-tree,
+.sitemap-doc.has-focus .sitemap-summary {
+  opacity: 0.18;
+}
+.sitemap-card,
+.sitemap-line,
+.sitemap-also-line,
+.sitemap-globals,
+.sitemap-tree,
+.sitemap-summary {
+  transition: opacity 0.25s;
+}

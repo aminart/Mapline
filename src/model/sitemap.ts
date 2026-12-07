@@ -82,6 +82,75 @@ export function setScreen(sitemap: Sitemap, id: Id, patch: Partial<Pick<Screen, 
   return updateScreen(sitemap, id, (s) => (Object.entries(patch).every(([k, v]) => s[k as keyof Screen] === v) ? s : { ...s, ...patch }));
 }
 
+/** Tags a box as a screen or as a modal. */
+export function setScreenKind(sitemap: Sitemap, id: Id, kind: 'screen' | 'modal'): Sitemap {
+  return updateScreen(sitemap, id, (s) => {
+    if ((s.kind ?? 'screen') === kind) return s;
+    const { kind: _old, ...rest } = s;
+    return kind === 'modal' ? { ...rest, kind: 'modal' } : rest;
+  });
+}
+
+/** Whether a box of the tree is a modal rather than a screen. */
+export const isModal = (s: Screen) => s.kind === 'modal';
+
+/** What the screen should show; an empty text drops it. */
+export function setScreenNote(sitemap: Sitemap, id: Id, note: string): Sitemap {
+  return updateScreen(sitemap, id, (s) => {
+    if ((s.note ?? '') === note) return s;
+    const { note: _old, ...rest } = s;
+    return note.trim() ? { ...rest, note } : rest;
+  });
+}
+
+/**
+ * The screens `id` can also be reached from, beyond the one above it: those
+ * still in the sitemap, in the order they were added.
+ */
+export function alsoFrom(sitemap: Sitemap, id: Id): Screen[] {
+  const place = findScreen(sitemap, id);
+  if (!place?.screen.also?.length) return [];
+  const byId = new Map(allScreens(sitemap).map((p) => [p.screen.id, p.screen]));
+  return place.screen.also.filter((a) => a !== id && a !== place.parent?.id).flatMap((a) => byId.get(a) ?? []);
+}
+
+/** The screens that can be a second way to `id`: any other, but itself and the one above it. */
+export function alsoCandidates(sitemap: Sitemap, id: Id): ScreenPlace[] {
+  const place = findScreen(sitemap, id);
+  if (!place) return [];
+  const taken = new Set(place.screen.also ?? []);
+  return allScreens(sitemap).filter((p) => p.screen.id !== id && p.screen.id !== place.parent?.id && !taken.has(p.screen.id));
+}
+
+/** Says that `id` can also be reached from `from`. */
+export function addAlso(sitemap: Sitemap, id: Id, from: Id): Sitemap {
+  if (id === from || !findScreen(sitemap, from)) return sitemap;
+  return updateScreen(sitemap, id, (s) => (s.also?.includes(from) ? s : { ...s, also: (s.also ?? []).concat([from]) }));
+}
+
+export function removeAlso(sitemap: Sitemap, id: Id, from: Id): Sitemap {
+  return updateScreen(sitemap, id, (s) => {
+    if (!s.also?.includes(from)) return s;
+    const also = s.also.filter((a) => a !== from);
+    const { also: _old, ...rest } = s;
+    return also.length ? { ...rest, also } : rest;
+  });
+}
+
+/** Drops the second ways from screens no longer in the sitemap. */
+function pruneAlso(sitemap: Sitemap): Sitemap {
+  const ids = new Set(allScreens(sitemap).map((p) => p.screen.id));
+  return mapLists(sitemap, (list) => {
+    if (!list.some((s) => s.also?.some((a) => !ids.has(a)))) return list;
+    return list.map((s) => {
+      if (!s.also?.some((a) => !ids.has(a))) return s;
+      const also = s.also.filter((a) => ids.has(a));
+      const { also: _old, ...rest } = s;
+      return also.length ? { ...rest, also } : rest;
+    });
+  });
+}
+
 /** Inserts `screen` into the list holding `id`, before or after it. */
 function insertBeside(sitemap: Sitemap, id: Id, screen: Screen, where: 'before' | 'after'): Sitemap {
   return mapLists(sitemap, (list) => {
@@ -109,7 +178,100 @@ export function addChildScreen(sitemap: Sitemap, id: Id): { sitemap: Sitemap; id
 
 /** Takes the screen `id` out, with the screens under it. */
 export function removeScreen(sitemap: Sitemap, id: Id): Sitemap {
-  return mapLists(sitemap, (list) => (list.some((s) => s.id === id) ? list.filter((s) => s.id !== id) : list));
+  const next = mapLists(sitemap, (list) => (list.some((s) => s.id === id) ? list.filter((s) => s.id !== id) : list));
+  return next === sitemap ? sitemap : pruneAlso(next);
+}
+
+/** Takes out several screens, with the screens under them. */
+export function removeScreens(sitemap: Sitemap, ids: Id[]): Sitemap {
+  return ids.reduce(removeScreen, sitemap);
+}
+
+/* ---------- Copy and paste ---------- */
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+/**
+ * Copies of the screens `ids`, each with the screens under it, in the order
+ * of the sitemap; a screen under another one copied comes with it.
+ */
+export function copyScreens(sitemap: Sitemap, ids: Id[]): Screen[] {
+  const picked = new Set(ids);
+  return allScreens(sitemap)
+    .filter((p) => picked.has(p.screen.id) && !ids.some((other) => other !== p.screen.id && isInside(sitemap, other, p.screen.id)))
+    .map((p) => clone(p.screen));
+}
+
+/**
+ * Puts copies of `screens` after the screen `at` on its level (at the end of
+ * the top level when `at` is null). Each pasted screen gets new ids; its
+ * second ways keep pointing to screens pasted with it, or to screens of this
+ * sitemap. Personas not `known` here and links to documents not `known` are
+ * left out. Next to a global screen, the copies and the screens under them
+ * become global screens.
+ */
+export function pasteScreens(
+  sitemap: Sitemap,
+  screens: Screen[],
+  at: Id | null,
+  known: { persona: (id: Id) => boolean; doc: (id: Id) => boolean } = { persona: () => true, doc: () => true },
+): { sitemap: Sitemap; ids: Id[] } {
+  if (!screens.length) return { sitemap, ids: [] };
+  const fresh = new Map<Id, Id>();
+  const mark = (s: Screen) => {
+    fresh.set(s.id, uid());
+    s.children.forEach(mark);
+  };
+  screens.forEach(mark);
+  const here = new Set(allScreens(sitemap).map((p) => p.screen.id));
+  const copy = (s: Screen): Screen => {
+    const { personaIds, links, also, extras, ...rest } = s;
+    const out: Screen = { ...rest, id: fresh.get(s.id)!, children: s.children.map(copy) };
+    const p = personaIds?.filter(known.persona);
+    if (p?.length) out.personaIds = p;
+    const l = links?.filter((x) => known.doc(x.docId));
+    if (l?.length) out.links = clone(l);
+    const a = also?.flatMap((x) => (fresh.has(x) ? [fresh.get(x)!] : here.has(x) ? [x] : []));
+    if (a?.length) out.also = a;
+    if (extras?.length) out.extras = extras.map((x) => ({ ...x, id: uid() }));
+    return out;
+  };
+  const made = screens.map(copy);
+  const ids = made.map((s) => s.id);
+  const place = at === null ? undefined : findScreen(sitemap, at);
+  if (!place) return { sitemap: { ...sitemap, roots: sitemap.roots.concat(made) }, ids };
+  if (place.global) {
+    const flat: Screen[] = [];
+    const visit = (s: Screen) => {
+      flat.push({ ...s, children: [] });
+      s.children.forEach(visit);
+    };
+    made.forEach(visit);
+    const i = sitemap.globals.findIndex((s) => s.id === at);
+    const globals = sitemap.globals.slice();
+    globals.splice(i + 1, 0, ...flat);
+    return { sitemap: { ...sitemap, globals }, ids };
+  }
+  const next = mapLists(sitemap, (list) => {
+    const i = list.findIndex((s) => s.id === at);
+    if (i < 0) return list;
+    const out = list.slice();
+    out.splice(i + 1, 0, ...made);
+    return out;
+  });
+  return { sitemap: next, ids };
+}
+
+/** Copies of the screens `ids` right after each of them. */
+export function duplicateScreens(sitemap: Sitemap, ids: Id[]): { sitemap: Sitemap; ids: Id[] } {
+  const made: Id[] = [];
+  let next = sitemap;
+  for (const original of copyScreens(sitemap, ids)) {
+    const r = pasteScreens(next, [original], original.id);
+    next = r.sitemap;
+    made.push(...r.ids);
+  }
+  return { sitemap: next, ids: made };
 }
 
 /** Takes the screen out and puts its children where it was. */
@@ -289,6 +451,8 @@ export interface SitemapStats {
   /** Every screen: the tree's and the global ones. */
   total: number;
   status: Record<ScreenStatus, number>;
+  /** Boxes of the tree tagged as modals: counted with the modals, not the screens. */
+  modals: number;
   /** Modals and messages, and those of screens to make or redo. */
   extras: number;
   extrasToDo: number;
@@ -296,12 +460,15 @@ export interface SitemapStats {
 
 /** What the sitemap holds, for the estimate: folded branches count too. */
 export function sitemapStats(sitemap: Sitemap): SitemapStats {
-  const stats: SitemapStats = { levels: [], globals: sitemap.globals.length, total: 0, status: { existing: 0, new: 0, redo: 0 }, extras: 0, extrasToDo: 0 };
+  const stats: SitemapStats = { levels: [], globals: sitemap.globals.length, total: 0, status: { existing: 0, new: 0, redo: 0 }, modals: 0, extras: 0, extrasToDo: 0 };
   for (const { screen, global, depth } of allScreens(sitemap)) {
     if (!global) stats.levels[depth] = (stats.levels[depth] ?? 0) + 1;
-    stats.total++;
-    stats.status[screen.status]++;
-    const n = screen.extras?.length ?? 0;
+    const n = (screen.extras?.length ?? 0) + (isModal(screen) ? 1 : 0);
+    if (isModal(screen)) stats.modals++;
+    else {
+      stats.total++;
+      stats.status[screen.status]++;
+    }
     stats.extras += n;
     if (screen.status !== 'existing') stats.extrasToDo += n;
   }
@@ -325,4 +492,43 @@ export function listRows(sitemap: Sitemap, folded: (id: Id) => boolean): { scree
   visit(sitemap.roots, 0);
   for (const screen of sitemap.globals) rows.push({ screen, depth: 0, global: true });
   return rows;
+}
+
+/** The screen `id` and every screen under it. */
+export function branchIds(sitemap: Sitemap, id: Id): Set<Id> {
+  const out = new Set<Id>();
+  const visit = (s: Screen) => {
+    out.add(s.id);
+    s.children.forEach(visit);
+  };
+  const place = findScreen(sitemap, id);
+  if (place) visit(place.screen);
+  return out;
+}
+
+/** One step of a sitemap's presentation, after its overview. */
+export type PresentPart = { kind: 'branch'; id: Id } | { kind: 'globals' };
+
+/**
+ * What presenting a sitemap goes through after its overview: each branch,
+ * cut as for the PDF (the second level under a single top screen, else each
+ * top screen), then the global screens. Folded screens hide their branches.
+ */
+export function presentParts(sitemap: Sitemap, folded: (id: Id) => boolean): PresentPart[] {
+  const single = sitemap.roots.length === 1 ? sitemap.roots[0] : null;
+  const tops = single ? (folded(single.id) ? [] : single.children) : sitemap.roots;
+  const parts: PresentPart[] = tops.map((s) => ({ kind: 'branch', id: s.id }));
+  if (sitemap.globals.length) parts.push({ kind: 'globals' });
+  return parts;
+}
+
+/** The names of copied screens, one per line, indented by level: what a copy puts on the system clipboard. */
+export function screensText(screens: Screen[]): string {
+  const lines: string[] = [];
+  const visit = (s: Screen, depth: number) => {
+    lines.push(`${'  '.repeat(depth)}${s.name}`);
+    s.children.forEach((c) => visit(c, depth + 1));
+  };
+  screens.forEach((s) => visit(s, 0));
+  return lines.join('\n');
 }

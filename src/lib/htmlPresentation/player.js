@@ -5,7 +5,8 @@
 // without the app and without a network: every picture is in the page. It
 // moves through the project as the app's presentation mode does: each
 // document in turn, a map as its overview and then each step (the others
-// dimmed), a flow as its overview and then column by column.
+// dimmed), a flow as its overview and then column by column, a sitemap as its
+// overview and then branch by branch.
 (function () {
   'use strict';
   var data = JSON.parse(document.getElementById('mapline-data').textContent);
@@ -53,7 +54,7 @@
   }
 
   function lastStep(d) {
-    if (d.kind === 'map') return d.steps.length - 1;
+    if (d.kind === 'map' || d.kind === 'sitemap') return d.steps.length - 1;
     if (d.kind === 'flow') return d.columns.length - 1;
     return -1;
   }
@@ -93,7 +94,7 @@
     }
     layers.normal = img(normal, d.width, d.height, 'layer');
     root.appendChild(layers.normal);
-    var parts = d.kind === 'map' ? d.steps : d.kind === 'flow' ? d.columns : [];
+    var parts = d.kind === 'map' || d.kind === 'sitemap' ? d.steps : d.kind === 'flow' ? d.columns : [];
     parts.forEach(function (part, i) {
       part.rects.forEach(function (r) {
         var p = piece(d, normal, r, i);
@@ -188,6 +189,13 @@
       b.pieces.forEach(function (p) {
         setClass(p, !overview && Number(p.dataset.i) === step ? 'on' : 'off');
       });
+    } else if (d.kind === 'sitemap') {
+      shownOf = function () {
+        return 'on';
+      };
+      b.pieces.forEach(function (p) {
+        setClass(p, !overview && Number(p.dataset.i) === step ? 'on' : 'off');
+      });
     } else if (d.kind === 'flow') {
       var cur = overview ? null : d.columns[step].col;
       var byCol = function (col) {
@@ -235,6 +243,12 @@
     if (step < 0) {
       // The whole document, never larger than life.
       z = Math.min(1, (vw - 64) / d.width, (vh - BAR - 20) / d.height);
+    } else if (d.kind === 'sitemap') {
+      // A branch as large as fits, up to a bit larger than life, in the middle.
+      var part = d.steps[step].box;
+      z = Math.max(0.3, Math.min(1.6, (vw - 64) / (part[2] + 32), (vh - BAR - 40) / (part[3] + 32)));
+      cx = part[0] + part[2] / 2;
+      cy = part[1] + part[3] / 2;
     } else if (d.kind === 'map') {
       // The map's whole height, the step in the middle.
       z = Math.min(1, (vh - BAR - 20) / d.height);
@@ -260,7 +274,7 @@
 
   function label() {
     var d = docs[state.doc];
-    var at = state.step < 0 ? d.overview : d.kind === 'map' ? d.steps[state.step] : d.columns[state.step];
+    var at = state.step < 0 ? d.overview : d.kind === 'map' || d.kind === 'sitemap' ? d.steps[state.step] : d.columns[state.step];
     kicker.textContent = at.kicker;
     name.textContent = at.name;
     prevBtn.disabled = state.doc <= 0 && state.step < 0;

@@ -16,6 +16,7 @@ const PICKABLE: [selector: string, key: (el: HTMLElement) => string | undefined]
   ['.box.step[data-step]', (el) => el.dataset.step && `step:${el.dataset.step}`],
   ['.box.phase[data-phase]', (el) => el.dataset.phase && `phase:${el.dataset.phase}`],
   ['.box.flow-card[data-node]', (el) => el.dataset.node && `node:${el.dataset.node}`],
+  ['.box.sitemap-card[data-screen]', (el) => el.dataset.screen && `screen:${el.dataset.screen}`],
 ];
 
 /** The box under `target` that can be picked, and its key. */

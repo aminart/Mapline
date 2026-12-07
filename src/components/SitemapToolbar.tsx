@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useRef } from 'react';
-import { activeSitemap, useStore, useT } from '../store';
+import { activeSitemap, selectedKeys, useStore, useT } from '../store';
 import * as sm from '../model/sitemap';
 import { projectPersonas } from '../model/project';
 import { personaAccent } from '../model/theme';
@@ -10,7 +10,7 @@ import type { Id, Project, Screen, ScreenLink, ScreenStatus, Sitemap } from '../
 import { docLabel } from '../actions';
 import { ExtraMark, liveLinks, resolveScreenLink } from './SitemapView';
 import { IconButton, ToolMenu } from './ToolControls';
-import { AddChildIcon, AddSiblingIcon, CloseIcon, CollapseIcon, ExpandIcon, FilterIcon, GlobeIcon, LinkIcon, ListIcon, SitemapIcon, TrashIcon } from './Icons';
+import { AddChildIcon, AddSiblingIcon, CloseIcon, CollapseIcon, ExpandIcon, FilterIcon, GlobeIcon, LinkIcon, ListIcon, NoteIcon, SitemapIcon, TrashIcon } from './Icons';
 import { cls } from './cls';
 import { boardRef } from './Board';
 
@@ -30,6 +30,7 @@ export function SitemapToolbar() {
   const applySitemap = useStore((s) => s.applySitemap);
   const focusLater = useStore((s) => s.focusLater);
   const setAllFolded = useStore((s) => s.setAllFolded);
+  const picked = useStore((s) => selectedKeys(s).filter((k) => k.startsWith('screen:')).length);
   if (!sitemap) return null;
   const id = sel?.startsWith('screen:') ? sel.slice('screen:'.length) : null;
   const place = id ? sm.findScreen(sitemap, id) : undefined;
@@ -74,7 +75,7 @@ export function SitemapToolbar() {
       <div className="divider" />
       <FilterMenu />
       <div className="divider" />
-      {place ? <ScreenControls sitemap={sitemap} screen={place.screen} global={place.global} /> : <span className="hint">{t('sitemap.hint')}</span>}
+      {picked > 1 ? <ManyControls n={picked} /> : place ? <ScreenControls sitemap={sitemap} screen={place.screen} global={place.global} /> : <span className="hint">{t('sitemap.hint')}</span>}
     </div>
   );
 }
@@ -87,7 +88,7 @@ function FilterMenu() {
   const project = useStore((s) => s.project);
   const personas = projectPersonas(project);
   const options: { key: string; label: string }[] = [
-    ...(['all', 'new', 'redo', 'existing', 'flow', 'map', 'none', 'extras'] as const).map((k) => ({ key: k, label: t(`sitemap.filter.${k}`) })),
+    ...(['all', 'new', 'redo', 'existing', 'flow', 'map', 'none', 'extras', 'modal'] as const).map((k) => ({ key: k, label: t(`sitemap.filter.${k}`) })),
     ...personas.map((p) => ({ key: `persona:${p.persona.id}`, label: t('sitemap.filter.persona', { name: p.persona.name || t('doc.unnamed') }) })),
   ];
   const current = options.find((o) => o.key === filter) ?? options[0];
@@ -124,6 +125,163 @@ function FilterMenu() {
   );
 }
 
+/** Several screens picked together: what they can do together. */
+function ManyControls({ n }: { n: number }) {
+  const t = useT();
+  const applySitemap = useStore((s) => s.applySitemap);
+  const select = useStore((s) => s.select);
+  return (
+    <div className="tool-group">
+      <span className="tool-kind">{t('sitemap.picked', { n })}</span>
+      <span className="hint">{t('sitemap.pickedHint')}</span>
+      <IconButton
+        label={t('sitemap.removePicked', { n })}
+        onClick={() => {
+          const ids = selectedKeys(useStore.getState()).filter((k) => k.startsWith('screen:')).map((k) => k.slice('screen:'.length));
+          applySitemap((m) => sm.removeScreens(m, ids));
+          select(null);
+        }}
+      >
+        <TrashIcon />
+      </IconButton>
+    </div>
+  );
+}
+
+/** Screen or modal: a box of the tree that is a modal still counts with the modals. */
+function KindMenu({ screen }: { screen: Screen }) {
+  const t = useT();
+  const applySitemap = useStore((s) => s.applySitemap);
+  const kind = screen.kind ?? 'screen';
+  return (
+    <ToolMenu
+      label={t('sitemap.kind.label')}
+      title={`${t('sitemap.kind.label')} : ${t(`sitemap.kind.${kind}`)}`}
+      className="sitemap-kind-menu"
+      face={
+        <>
+          {kind === 'modal' && <ExtraMark kind="modal" />}
+          <span className="tool-pill-text">{t(`sitemap.kind.${kind}`)}</span>
+        </>
+      }
+    >
+      {(close) => (
+        <div className="menu-list" role="group" aria-label={t('sitemap.kind.label')}>
+          {(['screen', 'modal'] as const).map((k) => (
+            <button
+              key={k}
+              className={cls('menu-item', k === kind && 'is-on')}
+              aria-pressed={k === kind}
+              onClick={() => {
+                applySitemap((m) => sm.setScreenKind(m, screen.id, k));
+                close();
+              }}
+            >
+              <span className="sitemap-kind-item">
+                <strong>{t(`sitemap.kind.${k}`)}</strong>
+                <span className="muted-sm">{t(`sitemap.kind.${k}Hint`)}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </ToolMenu>
+  );
+}
+
+/** What the screen should show, written in a menu: shown on the card and in the list. */
+function NoteMenu({ screen }: { screen: Screen }) {
+  const t = useT();
+  const applySitemap = useStore((s) => s.applySitemap);
+  const has = !!screen.note?.trim();
+  return (
+    <ToolMenu label={t('sitemap.note')} title={has ? `${t('sitemap.note')} : ${screen.note}` : t('sitemap.note')} className={cls(has && 'is-filled')} face={<NoteIcon size={14} />}>
+      {() => (
+        <div className="sitemap-menu sitemap-note-menu" role="group" aria-label={t('sitemap.note')}>
+          <span className="tool-kind">{t('sitemap.note')}</span>
+          <textarea
+            className="text-field sitemap-note-field"
+            aria-label={t('sitemap.note')}
+            placeholder={t('sitemap.notePlaceholder')}
+            rows={5}
+            autoFocus
+            value={screen.note ?? ''}
+            onChange={(e) => {
+              const note = e.target.value;
+              applySitemap((m) => sm.setScreenNote(m, screen.id, note), { coalesce: `screen-note:${screen.id}` });
+            }}
+          />
+          <span className="muted-sm">{t('sitemap.noteHint')}</span>
+        </div>
+      )}
+    </ToolMenu>
+  );
+}
+
+/** The other screens this one can also be reached from: a second path, drawn dashed in the tree. */
+function AlsoMenu({ sitemap, screen }: { sitemap: Sitemap; screen: Screen }) {
+  const t = useT();
+  const applySitemap = useStore((s) => s.applySitemap);
+  const focusLater = useStore((s) => s.focusLater);
+  const also = sm.alsoFrom(sitemap, screen.id);
+  const candidates = sm.alsoCandidates(sitemap, screen.id);
+  const pad = (depth: number) => '\u00a0\u00a0'.repeat(depth);
+  return (
+    <ToolMenu
+      label={t('sitemap.also')}
+      title={also.length ? t('sitemap.also.from', { names: also.map((a) => a.name || t('sitemap.untitled')).join(', ') }) : t('sitemap.also')}
+      face={
+        <>
+          <span className="sitemap-also-glyph" aria-hidden="true">⤴</span>
+          <span className="tool-pill-text">{also.length}</span>
+        </>
+      }
+    >
+      {() => (
+        <div className="sitemap-menu" role="group" aria-label={t('sitemap.also')}>
+          <span className="tool-kind">{t('sitemap.also')}</span>
+          <span className="muted-sm">{t('sitemap.alsoHint')}</span>
+          {also.length === 0 ? (
+            <span className="hint">{t('sitemap.alsoNone')}</span>
+          ) : (
+            <ul className="sitemap-link-list">
+              {also.map((a) => (
+                <li key={a.id}>
+                  <button className="sitemap-link-open" title={t('sitemap.alsoShow')} onClick={() => focusLater(`screen:${a.id}`)}>
+                    <span>{a.name || t('sitemap.untitled')}</span>
+                  </button>
+                  <button className="icon-btn" aria-label={t('sitemap.alsoRemove', { name: a.name || t('sitemap.untitled') })} title={t('sitemap.alsoRemove', { name: a.name || t('sitemap.untitled') })} onClick={() => applySitemap((m) => sm.removeAlso(m, screen.id, a.id))}>
+                    <CloseIcon size={11} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {candidates.length > 0 && (
+            <select
+              className="tool-select sitemap-link-add"
+              aria-label={t('sitemap.alsoAdd')}
+              value=""
+              onChange={(e) => {
+                const from = e.target.value;
+                if (from) applySitemap((m) => sm.addAlso(m, screen.id, from));
+              }}
+            >
+              <option value="">{t('sitemap.alsoAdd')}</option>
+              {candidates.map((p) => (
+                <option key={p.screen.id} value={p.screen.id}>
+                  {p.global ? `${t('sitemap.globalLevel')} · ` : pad(p.depth)}
+                  {p.screen.name || t('sitemap.untitled')}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+    </ToolMenu>
+  );
+}
+
 /** The selected screen: its status, global or not, personas, links, modals and messages. */
 function ScreenControls({ sitemap, screen, global }: { sitemap: Sitemap; screen: Screen; global: boolean }) {
   const t = useT();
@@ -132,7 +290,7 @@ function ScreenControls({ sitemap, screen, global }: { sitemap: Sitemap; screen:
   const id = screen.id;
   return (
     <div className="tool-group">
-      <span className="tool-kind">{t('sitemap.kind')}</span>
+      <KindMenu screen={screen} />
       <ToolMenu
         label={t('sitemap.status')}
         title={`${t('sitemap.status')} : ${t(`sitemap.status.${screen.status}`)}`}
@@ -171,8 +329,10 @@ function ScreenControls({ sitemap, screen, global }: { sitemap: Sitemap; screen:
       >
         <GlobeIcon />
       </button>
+      <NoteMenu screen={screen} />
       <PersonasMenu sitemap={sitemap} screen={screen} />
       <LinksMenu screen={screen} />
+      <AlsoMenu sitemap={sitemap} screen={screen} />
       <ExtrasMenu screen={screen} />
       <IconButton
         label={t('sitemap.remove')}
