@@ -1,7 +1,7 @@
 // Mapline Copyright (C) 2026 Albane Minart
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { BlockView, Blueprint, Flow, FlowNode, FlowNodeKind, FlowSource, Id, LinkSide, LinkStyle, PersonaLinks, PersonaNode, PersonaSheet, Relation, RelationDash, RelationDir, RelationType, Project, ProjectDoc, SceneFormat, Screen, ScreenExtraKind, ScreenLink, ScreenStatus, SheetBlock, Sitemap, TextRow } from './types';
+import type { BlockView, Blueprint, Flow, FlowNode, FlowNodeKind, FlowSource, Id, LinkSide, LinkStyle, LocalPersona, PersonaLinks, PersonaNode, PersonaSheet, Relation, RelationDash, RelationDir, RelationType, Project, ProjectDoc, SceneFormat, Screen, ScreenExtraKind, ScreenLink, ScreenStatus, SheetBlock, Sitemap, TextRow } from './types';
 import { normalizePhases, SCENE_FORMATS, uid } from './ops';
 import { PROJECT_VERSION } from './project';
 
@@ -323,9 +323,14 @@ function parsePersonaLinks(input: unknown): PersonaLinks {
   if (!isObject(input)) throw new ProjectFileError('invalid');
   const list = (v: unknown) => (Array.isArray(v) ? v : []).filter(isObject);
   const seen = new Set<string>();
+  const locals: LocalPersona[] = list(input.locals).flatMap((l) =>
+    typeof l.id === 'string' && l.id ? [{ id: l.id, name: str(l.name), role: str(l.role), color: typeof l.color === 'string' && /^#[0-9a-f]{6}$/i.test(l.color) ? l.color.toUpperCase() : '#2F55D4' }] : [],
+  );
+  const localIds = new Set(locals.map((l) => l.id));
   const nodes: PersonaNode[] = list(input.nodes).flatMap((n) => {
     const ref = isObject(n.ref) ? n.ref : null;
-    if (!ref || (ref.kind !== 'persona' && ref.kind !== 'sheet') || typeof ref.id !== 'string' || !ref.id) return [];
+    if (!ref || (ref.kind !== 'persona' && ref.kind !== 'sheet' && ref.kind !== 'local') || typeof ref.id !== 'string' || !ref.id) return [];
+    if (ref.kind === 'local' && !localIds.has(ref.id)) return [];
     const key = `${ref.kind}:${ref.id}`;
     if (seen.has(key)) return [];
     seen.add(key);
@@ -358,5 +363,7 @@ function parsePersonaLinks(input: unknown): PersonaLinks {
     ];
   });
   const zones = list(input.zones).map((z) => ({ id: id(z.id), title: str(z.title), x: num(z.x), y: num(z.y), w: Math.max(160, num(z.w)), h: Math.max(80, num(z.h)) }));
-  return { nodes, zones, relations, types };
+  // A page's own persona lives as long as its card.
+  const kept = locals.filter((l) => nodes.some((n) => n.ref.kind === 'local' && n.ref.id === l.id));
+  return { nodes, zones, relations, types, ...(kept.length ? { locals: kept } : {}) };
 }

@@ -122,6 +122,7 @@ test('suggests links from the maps, adds personas, and makes a new one with its 
   await page.locator('.tool-menu-panel').getByRole('button', { name: /Julie Roche/ }).click();
   await expect(page.locator('.plinks-node')).toHaveCount(9);
   await toolbar(page).getByRole('button', { name: 'Ajouter un persona' }).click();
+  await page.getByRole('checkbox', { name: /Créer aussi sa fiche persona/ }).check();
   await page.getByRole('textbox', { name: 'Nom du nouveau persona' }).fill('Zoé Martin');
   await page.keyboard.press('Enter');
   await expect(page.locator('.plinks-node')).toHaveCount(10);
@@ -136,6 +137,34 @@ test('suggests links from the maps, adds personas, and makes a new one with its 
   await page.keyboard.press('Escape');
   await expect(page.locator('.plinks-legend')).toContainText('Frictions');
   await expect(toolbar(page).getByRole('button', { name: 'Type des nouveaux liens' })).toContainText('Nouveau type');
+});
+
+test('adds a persona of the page only, with its colour and no sheet, then gives it a sheet', async ({ page }) => {
+  await openClinic(page);
+  const tabs = await page.getByRole('tab').count();
+  await toolbar(page).getByRole('button', { name: 'Ajouter un persona' }).click();
+  await page.getByRole('textbox', { name: 'Nom du nouveau persona' }).fill('CPAM');
+  await page.locator('.tool-menu-panel').getByRole('button', { name: 'Couleur du persona #BE185D' }).click();
+  await page.locator('.tool-menu-panel').getByRole('button', { name: 'Créer' }).click();
+  await expect(page.locator('.plinks-node')).toHaveCount(9);
+  const cpam = node(page, 'CPAM');
+  await expect(cpam).toHaveClass(/is-selected/);
+  await expect(cpam.locator('.plinks-avatar')).toHaveCSS('background-color', 'rgb(190, 24, 93)');
+  // No sheet: the document tabs are the same.
+  await expect(page.getByRole('tab')).toHaveCount(tabs);
+  // Renamed, given a role, from the toolbar.
+  await toolbar(page).getByRole('textbox', { name: 'Nom du persona' }).fill('CPAM Paris');
+  await toolbar(page).getByRole('textbox', { name: 'Rôle' }).fill('Organisme payeur');
+  await expect(node(page, 'CPAM Paris')).toContainText('Organisme payeur');
+  // Linked like any other.
+  await toolbar(page).getByRole('button', { name: 'Relier à…' }).click();
+  await node(page, 'Claire').first().click();
+  await expect(page.locator('.plinks-summary')).toContainText('15 liens');
+  // Then given a sheet: a new tab, the link stays.
+  await node(page, 'CPAM Paris').click({ position: { x: 20, y: 10 } });
+  await toolbar(page).getByRole('button', { name: 'Créer sa fiche persona (ses liens restent)' }).click();
+  await expect(page.getByRole('tab', { name: 'Fiche · CPAM Paris' })).toBeVisible();
+  await expect(page.locator('.plinks-summary')).toContainText('15 liens');
 });
 
 test('starts a page with every persona of the project', async ({ page }) => {

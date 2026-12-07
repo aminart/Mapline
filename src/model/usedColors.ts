@@ -54,6 +54,8 @@ export function usedColors(project: Project): string[] {
     } else if (doc.kind === 'persona') {
       addStyles(doc.sheet.styles);
       for (const b of doc.sheet.blocks) add(b.accent);
+    } else if (doc.kind === 'persona-links') {
+      for (const l of doc.links.locals ?? []) add(l.color);
     }
   }
   const hidden = new Set(project.hiddenColors ?? []);

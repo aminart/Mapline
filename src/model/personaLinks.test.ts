@@ -158,4 +158,45 @@ describe('persona links', () => {
     expect(straight.start.x).toBeCloseTo(pl.NODE_W + 6);
     expect(straight.end.x).toBeCloseTo(400 - 6);
   });
+
+  it('has personas of the page only, with a colour and no sheet, kept in the file and gone with their card', () => {
+    const { project, page } = sample();
+    const sheets = project.docs.filter((d) => d.kind === 'persona').length;
+    const r = pl.addLocal(page.links, '  Mutuelle ', '#0284C7', 'Organisme');
+    let m = r.links;
+    const node = m.nodes.find((n) => n.id === r.id)!;
+    expect(node.ref.kind).toBe('local');
+    const withPage = { ...project, docs: project.docs.map((d) => (d.id === page.id ? { ...page, links: m } : d)) };
+    expect(withPage.docs.filter((d) => d.kind === 'persona').length).toBe(sheets);
+    const info = pl.liveNodes(withPage, m).find((l) => l.node.id === r.id)!.info;
+    expect(info).toMatchObject({ name: 'Mutuelle', role: 'Organisme', hex: '#0284C7', sheetId: null });
+    // It can be linked, renamed and recoloured like any other.
+    m = pl.addRelation(m, m.nodes[0].id, r.id, 'asks').links;
+    m = pl.setLocal(m, node.ref.id, { name: 'Mutuelle santé', color: '#BE185D' });
+    expect(m.locals![0]).toMatchObject({ name: 'Mutuelle santé', color: '#BE185D' });
+    // Saved and opened again.
+    const saved = { ...withPage, docs: withPage.docs.map((d) => (d.id === page.id ? { ...page, links: m } : d)) };
+    const back = pageOf(parse(serialize(saved)), page.id);
+    expect(back.locals).toEqual(m.locals);
+    expect(back.relations).toHaveLength(1);
+    expect(pl.liveNodes(saved, back).map((l) => l.info.name)).toContain('Mutuelle santé');
+    // Not a persona of the project: not offered to the other pages.
+    expect(pl.projectPersonaInfos(saved).some((p) => p.name === 'Mutuelle santé')).toBe(false);
+    // Off the page, it is gone with its relations.
+    const off = pl.removeNode(m, r.id);
+    expect(off.locals).toEqual([]);
+    expect(off.relations).toHaveLength(0);
+  });
+
+  it('turns a persona of the page into a sheet, its relations kept', () => {
+    const { page } = sample();
+    const r = pl.addLocal(page.links, 'Mutuelle', '#C2410C');
+    let m = pl.addRelation(r.links, page.links.nodes[0].id, r.id, 'asks').links;
+    m = pl.replaceRef(m, r.id, { kind: 'sheet', id: 'sheet-x' });
+    expect(m.nodes.find((n) => n.id === r.id)!.ref).toEqual({ kind: 'sheet', id: 'sheet-x' });
+    expect(m.locals).toEqual([]);
+    expect(m.relations).toHaveLength(1);
+    expect(pl.nearestPaletteColor('#C2410C')).toBe(1);
+    expect(pl.nearestPaletteColor('#2050E0')).toBe(0);
+  });
 });
