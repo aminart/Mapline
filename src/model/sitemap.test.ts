@@ -23,6 +23,17 @@ function sample(): Sitemap {
 const names = (list: Screen[]): unknown[] => list.map((s) => (s.children.length ? [s.id, names(s.children)] : s.id));
 
 describe('sitemap', () => {
+  it('keeps a draft beside the sitemap, read back from a file, an empty one dropped', () => {
+    const m = sm.setSitemapDraft(sample(), 'À ajouter : page FAQ');
+    expect(m.draft).toBe('À ajouter : page FAQ');
+    // Changes to the screens keep it.
+    expect(sm.removeScreen(m, 'shop').draft).toBe(m.draft);
+    const project = createSitemapProject('fr');
+    const back = parse(serialize({ ...project, docs: [{ ...project.docs[0], sitemap: m } as (typeof project.docs)[0]] }));
+    expect((back.docs[0] as { sitemap: Sitemap }).sitemap.draft).toBe(m.draft);
+    expect('draft' in sm.setSitemapDraft(m, ' ')).toBe(false);
+  });
+
   it('tags a box as a modal: counted with the modals, not with the screens to plan', () => {
     let m = sm.setScreenKind(sample(), 'item', 'modal');
     expect(sm.findScreen(m, 'item')!.screen.kind).toBe('modal');

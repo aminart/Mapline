@@ -69,6 +69,8 @@ interface State extends DocState {
   sheetPreview: Id | null;
   /** The side panel listing every note of the project. */
   commentsOpen: boolean;
+  /** The draft panel beside a sitemap. */
+  draftOpen: boolean;
   /** New sheet dialog: closed, or open with a persona (of the map `mapDocId`) already picked, or none. */
   newSheet: { personaId: Id | null; mapDocId?: Id } | null;
   newFlowOpen: boolean;
@@ -128,6 +130,7 @@ interface State extends DocState {
   setDoc: (docId: Id) => void;
   setSheetPreview: (docId: Id | null) => void;
   setCommentsOpen: (open: boolean) => void;
+  setDraftOpen: (open: boolean) => void;
   setNewSheet: (open: { personaId: Id | null; mapDocId?: Id } | null) => void;
   setNewFlowOpen: (open: boolean) => void;
   setNewMapOpen: (open: boolean) => void;
@@ -311,6 +314,7 @@ export const useStore = create<State>((set, get) => ({
   presentStep: null,
   sheetPreview: null,
   commentsOpen: false,
+  draftOpen: false,
   newSheet: null,
   newFlowOpen: false,
   newMapOpen: false,
@@ -375,8 +379,9 @@ export const useStore = create<State>((set, get) => ({
     set({ docId, sel: null, tool: 'select', linkFrom: null, pendingFocus: null, presentStep: null, sheetPreview: null, tagFilter: [], sitemapFilter: 'all', plinksCenter: null });
   },
   // The sheet preview and the comments panel share the side of the window.
-  setSheetPreview: (sheetPreview) => set(sheetPreview ? { sheetPreview, commentsOpen: false } : { sheetPreview }),
-  setCommentsOpen: (commentsOpen) => set(commentsOpen ? { commentsOpen, sheetPreview: null } : { commentsOpen }),
+  setSheetPreview: (sheetPreview) => set(sheetPreview ? { sheetPreview, commentsOpen: false, draftOpen: false } : { sheetPreview }),
+  setCommentsOpen: (commentsOpen) => set(commentsOpen ? { commentsOpen, sheetPreview: null, draftOpen: false } : { commentsOpen }),
+  setDraftOpen: (draftOpen) => set(draftOpen ? { draftOpen, sheetPreview: null, commentsOpen: false } : { draftOpen }),
   setNewSheet: (newSheet) => set({ newSheet }),
   setNewFlowOpen: (newFlowOpen) => set({ newFlowOpen }),
   setNewMapOpen: (newMapOpen) => set({ newMapOpen }),

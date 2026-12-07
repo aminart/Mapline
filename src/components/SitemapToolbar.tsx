@@ -74,6 +74,8 @@ export function SitemapToolbar() {
       <div className="divider" />
       <AsMenu sitemap={sitemap} />
       <FilterMenu />
+      {/* With no screen selected: the screen's own tools need the room. The panel has its own close button. */}
+      {!place && picked < 2 && <DraftButton sitemap={sitemap} />}
       <div className="divider" />
       {picked > 1 ? <ManyControls n={picked} /> : place ? <ScreenControls sitemap={sitemap} screen={place.screen} global={place.global} /> : <span className="hint">{t('sitemap.hint')}</span>}
     </div>
@@ -199,6 +201,26 @@ function AsMenu({ sitemap }: { sitemap: Sitemap }) {
         </div>
       )}
     </ToolMenu>
+  );
+}
+
+/** Opens the draft beside the sitemap, in the right-hand panel. */
+function DraftButton({ sitemap }: { sitemap: Sitemap }) {
+  const t = useT();
+  const open = useStore((s) => s.draftOpen);
+  const setDraftOpen = useStore((s) => s.setDraftOpen);
+  const has = !!sitemap.draft?.trim();
+  return (
+    <button
+      className={cls('tool-pill sitemap-draft-btn', open && 'is-on', has && 'is-filled')}
+      aria-pressed={open}
+      aria-label={t('sitemap.draft')}
+      title={t('sitemap.draftTitle')}
+      onClick={() => setDraftOpen(!open)}
+    >
+      <NoteIcon size={14} />
+      <span className="tool-pill-text">{t('sitemap.draft')}</span>
+    </button>
   );
 }
 

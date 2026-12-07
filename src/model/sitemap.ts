@@ -615,3 +615,10 @@ export function screensText(screens: Screen[]): string {
   screens.forEach((s) => visit(s, 0));
   return lines.join('\n');
 }
+
+/** The draft kept beside the sitemap; an empty text drops it. */
+export function setSitemapDraft(sitemap: Sitemap, draft: string): Sitemap {
+  if ((sitemap.draft ?? '') === draft) return sitemap;
+  const { draft: _old, ...rest } = sitemap;
+  return draft.trim() ? { ...rest, draft } : rest;
+}

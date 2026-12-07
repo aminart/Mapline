@@ -913,3 +913,27 @@
     display: none;
   }
 }
+
+/* The draft beside the sitemap */
+
+.sitemap-draft-panel {
+  gap: 10px;
+}
+.sitemap-draft-field {
+  flex: 1 1 auto;
+  min-height: 240px;
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.sitemap-draft-btn.is-on {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+.sitemap-draft-btn.is-filled:not(.is-on) {
+  color: var(--accent);
+}

@@ -145,3 +145,26 @@ test('presents a sitemap branch by branch, in the app and in the HTML export', a
   await expect(name).toHaveText('Écrans globaux');
   await expect(page.getByRole('button', { name: 'Suivant' })).toBeDisabled();
 });
+
+test('keeps a draft in the panel beside the sitemap, out of the exports', async ({ page }) => {
+  await startSitemap(page);
+  await buildTree(page);
+  // Offered with no screen selected.
+  await page.locator('.sitemap-globals-head').click();
+  await toolbar(page).getByRole('button', { name: 'Brouillon' }).click();
+  const panel = page.locator('.sitemap-draft-panel');
+  await expect(panel).toBeVisible();
+  await page.keyboard.type('À intégrer : FAQ, suivi de commande.\nÀ modifier : le panier.');
+  // The tree stays in view, and can still be worked on.
+  await expect(page.locator('.sitemap-card')).toHaveCount(6);
+  await pick(page, 'Commandes');
+  await expect(panel).toBeVisible();
+  await expect(toolbar(page).getByRole('button', { name: 'Brouillon' })).toHaveCount(0);
+  // Not on the sitemap itself: nothing of it in its exports.
+  await expect(page.locator('.sitemap-doc')).not.toContainText('À intégrer');
+  await panel.getByRole('button', { name: 'Fermer le brouillon' }).click();
+  await expect(panel).toHaveCount(0);
+  await page.locator('.sitemap-globals-head').click();
+  await toolbar(page).getByRole('button', { name: 'Brouillon' }).click();
+  await expect(page.locator('.sitemap-draft-panel textarea')).toHaveValue('À intégrer : FAQ, suivi de commande.\nÀ modifier : le panier.');
+});
