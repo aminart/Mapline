@@ -527,3 +527,45 @@ describe('choice cards in a map', () => {
     expect(ops.setActivityKind(back, key, 'activity')).toBe(back);
   });
 });
+
+describe('needs and frustrations', () => {
+  it('shows the row, keeps texts per persona and step, and drops empty ones', () => {
+    let doc = exampleBlueprint();
+    const [p, q] = doc.personas;
+    const [s1, s2] = doc.steps;
+    doc = ops.showNeeds(doc, p.id, true);
+    expect(doc.personas[0].showNeeds).toBe(true);
+    doc = ops.setNeeds(doc, p.id, s1.id, 'needs', 'Être rassuré');
+    doc = ops.setNeeds(doc, p.id, s1.id, 'pains', 'Attente');
+    doc = ops.setNeeds(doc, q.id, s2.id, 'pains', 'Double saisie');
+    expect(doc.needs?.[ops.needsKey(p.id, s1.id)]).toEqual({ needs: 'Être rassuré', pains: 'Attente' });
+    doc = ops.setNeeds(doc, p.id, s1.id, 'needs', '');
+    expect(doc.needs?.[ops.needsKey(p.id, s1.id)]).toEqual({ pains: 'Attente' });
+    // Hiding the row keeps the texts.
+    doc = ops.showNeeds(doc, p.id, false);
+    expect(doc.personas[0].showNeeds).toBeUndefined();
+    expect(doc.needs?.[ops.needsKey(p.id, s1.id)]).toBeDefined();
+    // Saved and read back.
+    const back = roundTrip(ops.showNeeds(doc, q.id, true));
+    expect(back.personas[1].showNeeds).toBe(true);
+    expect(back.personas[0].showNeeds).toBeUndefined();
+    expect(back.needs).toEqual(doc.needs);
+  });
+
+  it('drops the texts of a removed persona or step', () => {
+    let doc = exampleBlueprint();
+    const [p, q] = doc.personas;
+    doc = ops.setNeeds(doc, p.id, doc.steps[0].id, 'needs', 'A');
+    doc = ops.setNeeds(doc, q.id, doc.steps[1].id, 'needs', 'B');
+    doc = ops.setNeeds(doc, q.id, doc.steps[2].id, 'needs', 'C');
+    doc = ops.removePersona(doc, p.id);
+    doc = ops.removeStep(doc, 1);
+    expect(Object.values(doc.needs ?? {})).toEqual([{ needs: 'C' }]);
+  });
+
+  it('reads files without them', () => {
+    const back = roundTrip(exampleBlueprint());
+    expect(back.needs).toBeUndefined();
+    expect(back.personas.every((p) => !('showNeeds' in p))).toBe(true);
+  });
+});

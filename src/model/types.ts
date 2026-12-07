@@ -26,6 +26,14 @@ export interface Persona {
   role: string;
   /** Index into PERSONA_PALETTE. */
   color: number;
+  /** Shows the row of needs and frustrations under the persona's row. */
+  showNeeds?: boolean;
+}
+
+/** What a persona needs and what frustrates them at a step: one item per line. */
+export interface PersonaNeeds {
+  needs?: string;
+  pains?: string;
 }
 
 export interface Activity {
@@ -132,6 +140,8 @@ export interface Blueprint {
   sceneFormat?: SceneFormat;
   /** Free text rows under the personas, in order. */
   textRows: TextRow[];
+  /** Needs and frustrations, keyed by needsKey(personaId, stepId). */
+  needs?: Record<string, PersonaNeeds>;
 }
 
 /** A free text row under the personas: a title, a description, and a text under each step. */
@@ -369,8 +379,17 @@ export interface SitemapDoc {
   sitemap: Sitemap;
 }
 
-/** A persona on a persona links page: one of a mission map's personas, or a sheet that has no map. */
-export type PersonaRef = { kind: 'persona'; id: Id } | { kind: 'sheet'; id: Id };
+/** A persona on a persona links page: one of a mission map's personas, a sheet that has no map, or one of the page's own. */
+export type PersonaRef = { kind: 'persona'; id: Id } | { kind: 'sheet'; id: Id } | { kind: 'local'; id: Id };
+
+/** A persona of one persona links page only: no map, no sheet, its own colour. */
+export interface LocalPersona {
+  id: Id;
+  name: string;
+  role: string;
+  /** #RRGGBB. */
+  color: string;
+}
 
 /** A persona placed on the page: its card's top left corner, in pixels. */
 export interface PersonaNode {
@@ -423,6 +442,8 @@ export interface PersonaLinks {
   zones: PersonaZone[];
   relations: Relation[];
   types: RelationType[];
+  /** Personas of this page only (`{ kind: 'local' }` refs), with no sheet. */
+  locals?: LocalPersona[];
 }
 
 export interface PersonaLinksDoc {

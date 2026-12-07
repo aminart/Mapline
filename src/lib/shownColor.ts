@@ -16,6 +16,8 @@
  * board (.is-exporting), so pictures, PDF and PowerPoint stay light.
  */
 
+import { readableOn } from '../model/color';
+
 export type ColorRole = 'bg' | 'line' | 'ink';
 
 /** Light colour (upper case) → its dark-theme counterpart, by role. */
@@ -130,4 +132,16 @@ export function installDarkPalette() {
   style.id = 'mapline-dark-palette';
   style.textContent = darkPaletteCss();
   document.head.appendChild(style);
+}
+
+/**
+ * A flow start or end pill in the colour chosen for it, as CSS variables
+ * (the pill, its buttons and its text read them): the text dark or white,
+ * whichever reads better, its placeholder and buttons a little lighter.
+ * Nothing when the pill keeps its default colour.
+ */
+export function pillColors(bg: string | undefined): Record<string, string> | undefined {
+  if (!bg) return undefined;
+  const text = shown(readableOn(bg), 'ink');
+  return { '--pill': shown(bg, 'bg'), '--pill-text': text, '--pill-ink': `color-mix(in srgb, ${text} 72%, transparent)` };
 }

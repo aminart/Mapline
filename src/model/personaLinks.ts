@@ -5,13 +5,15 @@
  * Persona links: the personas of a project on one page, and how they relate
  * to one another (who manages whom, who asks whom, where it rubs). The
  * personas are those of the project's maps and sheets, referred to, never
- * copied: a persona renamed in its map shows its new name here.
+ * copied: a persona renamed in its map shows its new name here. A page can
+ * also have personas of its own, with a name and a colour but no sheet.
  */
 
-import type { BoxStyle, Id, PersonaLinks, PersonaNode, PersonaRef, PersonaZone, Project, Relation, RelationDash, RelationDir, RelationType } from './types';
+import type { BoxStyle, Id, LocalPersona, PersonaLinks, PersonaNode, PersonaRef, PersonaZone, Project, Relation, RelationDash, RelationDir, RelationType } from './types';
 import { sheetFor, sheetIdentity } from './project';
 import { uid } from './ops';
 import { translate, type Lang } from '../i18n';
+import { PERSONA_PALETTE } from './theme';
 
 /** Size of a persona's card, in pixels. */
 export const NODE_W = 200;
@@ -57,6 +59,8 @@ export interface PersonaInfo {
   color: number;
   style: BoxStyle | undefined;
   photo: string | null;
+  /** Its own colour (#RRGGBB), for a persona of the page only. */
+  hex?: string;
   /** Its sheet, when it has one. */
   sheetId: Id | null;
   /** The map it comes from (the first one holding it). */
@@ -98,14 +102,24 @@ export function projectPersonaInfos(project: Project): PersonaInfo[] {
   return out;
 }
 
-/** The persona a node shows, or undefined once it is gone from the project. */
+/** The page's own personas, shown as the project's are. */
+export function localInfos(links: PersonaLinks): PersonaInfo[] {
+  return (links.locals ?? []).map((l) => ({ ref: { kind: 'local', id: l.id }, name: l.name, role: l.role, color: 0, hex: l.color, style: { bc: l.color }, photo: null, sheetId: null, mapDocId: null }));
+}
+
+/** Every persona a page can show: the project's, then its own. */
+export function pageInfos(project: Project, links: PersonaLinks): PersonaInfo[] {
+  return [...projectPersonaInfos(project), ...localInfos(links)];
+}
+
+/** The persona a node shows, or undefined once it is gone. Pass `pageInfos` for the page's own personas. */
 export function resolveRef(project: Project, ref: PersonaRef, infos = projectPersonaInfos(project)): PersonaInfo | undefined {
   return infos.find((p) => p.ref.kind === ref.kind && p.ref.id === ref.id);
 }
 
 /** The nodes whose persona still exists, with that persona. */
 export function liveNodes(project: Project, links: PersonaLinks): { node: PersonaNode; info: PersonaInfo }[] {
-  const infos = projectPersonaInfos(project);
+  const infos = pageInfos(project, links);
   return links.nodes.flatMap((node) => {
     const info = resolveRef(project, node.ref, infos);
     return info ? [{ node, info }] : [];
@@ -147,6 +161,44 @@ export function addNodes(links: PersonaLinks, refs: PersonaRef[]): { links: Pers
   return { links: next, ids };
 }
 
+/** Adds a persona of this page only, with no sheet, in the next free place. */
+export function addLocal(links: PersonaLinks, name: string, color: string, role = ''): { links: PersonaLinks; id: Id } {
+  const local: LocalPersona = { id: uid(), name: name.trim(), role, color };
+  const withLocal = { ...links, locals: [...(links.locals ?? []), local] };
+  const r = addNodes(withLocal, [{ kind: 'local', id: local.id }]);
+  return { links: r.links, id: r.ids[0] };
+}
+
+/** The persona palette's colour closest to `hex` (sheets take one of those), by its index. */
+export function nearestPaletteColor(hex: string): number {
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [r, g, b] = rgb(hex);
+  let best = 0;
+  let dist = Infinity;
+  PERSONA_PALETTE.forEach((p, i) => {
+    const [r2, g2, b2] = rgb(p.color);
+    const d = (r - r2) ** 2 + (g - g2) ** 2 + (b - b2) ** 2;
+    if (d < dist) [best, dist] = [i, d];
+  });
+  return best;
+}
+
+/** Renames or recolours a persona of the page. */
+export function setLocal(links: PersonaLinks, id: Id, patch: Partial<Omit<LocalPersona, 'id'>>): PersonaLinks {
+  const local = links.locals?.find((l) => l.id === id);
+  if (!local || Object.entries(patch).every(([k, v]) => local[k as keyof LocalPersona] === v)) return links;
+  return { ...links, locals: links.locals!.map((l) => (l.id === id ? { ...l, ...patch } : l)) };
+}
+
+/** A card now shows another persona (a page's own persona turned into a sheet): its relations stay. */
+export function replaceRef(links: PersonaLinks, nodeId: Id, ref: PersonaRef): PersonaLinks {
+  const node = links.nodes.find((n) => n.id === nodeId);
+  if (!node) return links;
+  const gone = node.ref.kind === 'local' ? node.ref.id : null;
+  const locals = gone ? (links.locals ?? []).filter((l) => l.id !== gone) : links.locals;
+  return { ...links, nodes: links.nodes.map((n) => (n.id === nodeId ? { ...n, ref } : n)), ...(locals ? { locals } : {}) };
+}
+
 /** Moves cards to new places (never above or left of the page). */
 export function moveNodes(links: PersonaLinks, moves: Record<Id, { x: number; y: number }>): PersonaLinks {
   let changed = false;
@@ -162,10 +214,13 @@ export function moveNodes(links: PersonaLinks, moves: Record<Id, { x: number; y:
   return changed ? { ...links, nodes } : links;
 }
 
-/** Takes a persona off the page, with its relations; it stays in the project. */
+/** Takes a persona off the page, with its relations; it stays in the project, but a persona of the page only is gone. */
 export function removeNode(links: PersonaLinks, id: Id): PersonaLinks {
-  if (!links.nodes.some((n) => n.id === id)) return links;
-  return { ...links, nodes: links.nodes.filter((n) => n.id !== id), relations: links.relations.filter((r) => r.from !== id && r.to !== id) };
+  const node = links.nodes.find((n) => n.id === id);
+  if (!node) return links;
+  const next = { ...links, nodes: links.nodes.filter((n) => n.id !== id), relations: links.relations.filter((r) => r.from !== id && r.to !== id) };
+  if (node.ref.kind === 'local' && links.locals) next.locals = links.locals.filter((l) => l.id !== node.ref.id);
+  return next;
 }
 
 /** Links two personas with a relation of `typeId`, going the way that type goes. */
@@ -465,10 +520,11 @@ export function rehomeNodes(before: Project, after: Project): Project {
 export function sheetRelations(project: Project, sheetDocId: Id): { docId: Id; relation: Relation; other: PersonaInfo; outgoing: boolean; type: RelationType | undefined }[] {
   const sheet = project.docs.find((d) => d.id === sheetDocId);
   if (sheet?.kind !== 'persona') return [];
-  const mine = (ref: PersonaRef) => (ref.kind === 'sheet' ? ref.id === sheetDocId : ref.id === sheet.sheet.link?.personaId);
-  const infos = projectPersonaInfos(project);
+  const mine = (ref: PersonaRef) => (ref.kind === 'sheet' ? ref.id === sheetDocId : ref.kind === 'persona' && ref.id === sheet.sheet.link?.personaId);
+  const shared = projectPersonaInfos(project);
   return project.docs.flatMap((d) => {
     if (d.kind !== 'persona-links') return [];
+    const infos = [...shared, ...localInfos(d.links)];
     const me = d.links.nodes.find((n) => mine(n.ref));
     if (!me) return [];
     return d.links.relations.flatMap((relation) => {

@@ -1,7 +1,7 @@
 // Mapline Copyright (C) 2026 Albane Minart
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { Activity, Blueprint, BoxStyle, Flow, FlowNode, Id, Link, Phase, Scene, Step } from './types';
+import type { Activity, Blueprint, BoxStyle, Flow, FlowNode, Id, Link, PersonaNeeds, Phase, Scene, Step } from './types';
 import { activityKey, altKey, cellCardKeys, cellKey, columns, normalizePhases, phaseIndexOf, uid } from './ops';
 import { extent, findNode } from './flow';
 import { clipFromFlow, clipFromMap, type CardClip } from './clipboard';
@@ -46,6 +46,8 @@ export interface ColumnsBlock {
   scenes: Record<Id, Scene>;
   /** The free text rows' cells under these steps, row by row. */
   textRows: { id: Id; cells: Record<Id, string> }[];
+  /** Needs and frustrations under these steps, keyed as on the map. */
+  needs?: Record<string, PersonaNeeds>;
   /** Styles of the steps, scenes, cards (and phases). */
   styles: Record<string, BoxStyle>;
   links: Link[];
@@ -318,6 +320,7 @@ function gather(map: Blueprint, steps: Step[]): ColumnsBlock {
     activities,
     scenes,
     textRows: map.textRows.map((r) => ({ id: r.id, cells: Object.fromEntries(Object.entries(r.cells).filter(([id]) => stepIds.has(id))) })),
+    needs: clone(Object.fromEntries(Object.entries(map.needs ?? {}).filter(([key]) => stepIds.has(key.split(':')[1])))),
     styles,
     links: clone(map.links.filter((l) => ids.has(l.from) && ids.has(l.to))),
     tagColors,
@@ -393,6 +396,14 @@ export function pasteColumns(map: Blueprint, block: ColumnsBlock, at: number): {
     return { ...r, cells };
   });
 
+  const needs = { ...map.needs };
+  for (const [key, entry] of Object.entries(block.needs ?? {})) {
+    const [personaId, stepId] = key.split(':');
+    const p = personas.get(personaId);
+    const st = stepIdMap.get(stepId);
+    if (p && st) needs[`${p}:${st}`] = clone(entry);
+  }
+
   let steps: Step[];
   let nextPhases: Phase[];
   const phaseIds: Id[] = [];
@@ -424,6 +435,7 @@ export function pasteColumns(map: Blueprint, block: ColumnsBlock, at: number): {
       activities,
       scenes,
       textRows,
+      ...(Object.keys(needs).length ? { needs } : {}),
       styles,
       links: map.links.concat(linksWithin(block.links, actIds)),
       tagColors: withColors(map.tagColors, block.tagColors),

@@ -183,6 +183,12 @@ export const NoteIcon = ({ size = 13 }: P) => (
     <path d="M15 20v-4a1 1 0 0 1 1-1h4M8 9h8M8 13h5" />
   </Svg>
 );
+/** A tick over a cross: needs and frustrations. */
+export const NeedsIcon = ({ size = 14 }: P) => (
+  <Svg size={size}>
+    <path d="M3 7.5l2.5 2.5L10 5.5M14 7.5h7M4 15l5 5M9 15l-5 5M14 17.5h7" />
+  </Svg>
+);
 export const PersonIcon = ({ size = 14 }: P) => (
   <Svg size={size}>
     <circle cx="12" cy="8" r="4" />

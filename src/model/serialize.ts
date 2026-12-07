@@ -1,7 +1,7 @@
 // Mapline Copyright (C) 2026 Albane Minart
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { BlockView, Blueprint, Flow, FlowNode, FlowNodeKind, FlowSource, Id, LinkSide, LinkStyle, PersonaLinks, PersonaNode, PersonaSheet, Relation, RelationDash, RelationDir, RelationType, Project, ProjectDoc, SceneFormat, Screen, ScreenExtraKind, ScreenLink, ScreenStatus, SheetBlock, Sitemap, TextRow } from './types';
+import type { BlockView, Blueprint, Flow, FlowNode, FlowNodeKind, FlowSource, Id, LinkSide, LinkStyle, LocalPersona, PersonaLinks, PersonaNeeds, PersonaNode, PersonaSheet, Relation, RelationDash, RelationDir, RelationType, Project, ProjectDoc, SceneFormat, Screen, ScreenExtraKind, ScreenLink, ScreenStatus, SheetBlock, Sitemap, TextRow } from './types';
 import { normalizePhases, SCENE_FORMATS, uid } from './ops';
 import { PROJECT_VERSION } from './project';
 
@@ -101,6 +101,7 @@ function parseMap(input: unknown): Blueprint {
       name: String(p.name ?? ''),
       role: String(p.role ?? ''),
       color: typeof p.color === 'number' ? p.color : i,
+      ...(p.showNeeds ? { showNeeds: true } : {}),
     })),
     activities: raw.activities ?? {},
     scenes: raw.scenes ?? {},
@@ -110,7 +111,22 @@ function parseMap(input: unknown): Blueprint {
     ...textRowsOf(raw),
     storyboard: Boolean(raw.storyboard),
     ...(SCENE_FORMATS.includes(raw.sceneFormat as SceneFormat) ? { sceneFormat: raw.sceneFormat as SceneFormat } : {}),
+    ...needsOf(raw.needs),
   };
+}
+
+/** The needs and frustrations, keeping only their texts. */
+function needsOf(input: unknown): Pick<Blueprint, 'needs'> {
+  if (!isObject(input)) return {};
+  const needs: NonNullable<Blueprint['needs']> = {};
+  for (const [key, v] of Object.entries(input)) {
+    if (!isObject(v)) continue;
+    const entry: PersonaNeeds = {};
+    if (typeof v.needs === 'string' && v.needs) entry.needs = v.needs;
+    if (typeof v.pains === 'string' && v.pains) entry.pains = v.pains;
+    if (entry.needs || entry.pains) needs[key] = entry;
+  }
+  return Object.keys(needs).length ? { needs } : {};
 }
 
 /**
@@ -328,9 +344,14 @@ function parsePersonaLinks(input: unknown): PersonaLinks {
   if (!isObject(input)) throw new ProjectFileError('invalid');
   const list = (v: unknown) => (Array.isArray(v) ? v : []).filter(isObject);
   const seen = new Set<string>();
+  const locals: LocalPersona[] = list(input.locals).flatMap((l) =>
+    typeof l.id === 'string' && l.id ? [{ id: l.id, name: str(l.name), role: str(l.role), color: typeof l.color === 'string' && /^#[0-9a-f]{6}$/i.test(l.color) ? l.color.toUpperCase() : '#2F55D4' }] : [],
+  );
+  const localIds = new Set(locals.map((l) => l.id));
   const nodes: PersonaNode[] = list(input.nodes).flatMap((n) => {
     const ref = isObject(n.ref) ? n.ref : null;
-    if (!ref || (ref.kind !== 'persona' && ref.kind !== 'sheet') || typeof ref.id !== 'string' || !ref.id) return [];
+    if (!ref || (ref.kind !== 'persona' && ref.kind !== 'sheet' && ref.kind !== 'local') || typeof ref.id !== 'string' || !ref.id) return [];
+    if (ref.kind === 'local' && !localIds.has(ref.id)) return [];
     const key = `${ref.kind}:${ref.id}`;
     if (seen.has(key)) return [];
     seen.add(key);
@@ -363,5 +384,7 @@ function parsePersonaLinks(input: unknown): PersonaLinks {
     ];
   });
   const zones = list(input.zones).map((z) => ({ id: id(z.id), title: str(z.title), x: num(z.x), y: num(z.y), w: Math.max(160, num(z.w)), h: Math.max(80, num(z.h)) }));
-  return { nodes, zones, relations, types };
+  // A page's own persona lives as long as its card.
+  const kept = locals.filter((l) => nodes.some((n) => n.ref.kind === 'local' && n.ref.id === l.id));
+  return { nodes, zones, relations, types, ...(kept.length ? { locals: kept } : {}) };
 }

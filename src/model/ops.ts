@@ -1,7 +1,7 @@
 // Mapline Copyright (C) 2026 Albane Minart
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { Activity, Blueprint, BoxKey, BoxStyle, Divider, Id, Link, Persona, Phase, Scene, SceneFit, SceneFormat, SceneView } from './types';
+import type { Activity, Blueprint, BoxKey, BoxStyle, Divider, Id, Link, Persona, PersonaNeeds, Phase, Scene, SceneFit, SceneFormat, SceneView } from './types';
 import { PERSONA_PALETTE } from './theme';
 
 export function uid(): Id {
@@ -120,7 +120,16 @@ function prune(doc: Blueprint): Blueprint {
   const textRows = doc.textRows.map((r) => ({ ...r, cells: Object.fromEntries(Object.entries(r.cells).filter(([stepId]) => steps.has(stepId))) }));
   const links = doc.links.filter((l) => alive.has(l.from) && alive.has(l.to));
   const dividers = doc.dividers.filter((d) => d.after === DIVIDER_TOP || personas.has(d.after));
-  return { ...doc, activities, scenes, textRows, links, dividers };
+  const out = { ...doc, activities, scenes, textRows, links, dividers };
+  if (doc.needs) {
+    out.needs = Object.fromEntries(
+      Object.entries(doc.needs).filter(([key]) => {
+        const [personaId, stepId] = key.split(':');
+        return personas.has(personaId) && steps.has(stepId);
+      }),
+    );
+  }
+  return out;
 }
 
 // Steps
@@ -257,6 +266,28 @@ export function removePersona(doc: Blueprint, personaId: Id): Blueprint {
 
 export function setPersona(doc: Blueprint, personaId: Id, patch: { name?: string; role?: string }): Blueprint {
   return { ...doc, personas: doc.personas.map((p) => (p.id === personaId ? { ...p, ...patch } : p)) };
+}
+
+// Needs and frustrations
+
+export function needsKey(personaId: Id, stepId: Id): string {
+  return `${personaId}:${stepId}`;
+}
+
+/** Shows or hides the needs and frustrations row under a persona; its texts are kept. */
+export function showNeeds(doc: Blueprint, personaId: Id, show: boolean): Blueprint {
+  return { ...doc, personas: doc.personas.map((p) => (p.id === personaId ? { ...p, showNeeds: show || undefined } : p)) };
+}
+
+/** Sets the needs or the frustrations of a persona at a step; an empty entry is dropped. */
+export function setNeeds(doc: Blueprint, personaId: Id, stepId: Id, field: keyof PersonaNeeds, text: string): Blueprint {
+  const key = needsKey(personaId, stepId);
+  const next: PersonaNeeds = { ...doc.needs?.[key], [field]: text };
+  if (!next[field]) delete next[field];
+  const needs = { ...doc.needs };
+  if (next.needs || next.pains) needs[key] = next;
+  else delete needs[key];
+  return { ...doc, needs };
 }
 
 // Activities

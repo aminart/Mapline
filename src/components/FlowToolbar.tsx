@@ -4,7 +4,7 @@
 import { activeFlow, useStore, useT } from '../store';
 import * as fo from '../model/flow';
 import { projectPersonas } from '../model/project';
-import { BORDER_SWATCHES, FILL_SWATCHES, flowCardTop, personaAccent, resolveStyle } from '../model/theme';
+import { BORDER_SWATCHES, FILL_SWATCHES, PILL_SWATCHES, flowCardTop, personaAccent, resolveStyle } from '../model/theme';
 import type { Flow, FlowNode } from '../model/types';
 import { TagManager } from './FormatToolbar';
 import { cls } from './cls';
@@ -122,6 +122,19 @@ function NodeControls({ flow, id }: { flow: Flow; id: string }) {
           <ColorMenu label={t('tool.fill')} list={FILL_SWATCHES} value={cur.bg} variant="fill" onPick={(bg, live) => set({ bg }, live)} />
           <ColorMenu label={t('tool.border')} list={BORDER_SWATCHES} value={cur.bc} variant="border" onPick={(bc, live) => set({ bc }, live)} />
           <ColorMenu label={t('flow.topLine')} list={[accent, ...BORDER_SWATCHES.filter((c) => c !== accent && c !== BORDER_SWATCHES[0])]} value={flowCardTop(custom, accent)} variant="top" onPick={(top, live) => set({ top: top === accent && !custom?.bc ? undefined : top }, live)} />
+        </>
+      )}
+      {!editable && (
+        <>
+          <div className="divider" />
+          <ColorMenu
+            label={t('tool.fill')}
+            list={PILL_SWATCHES}
+            value={custom?.bg ?? PILL_SWATCHES[0]}
+            variant="fill"
+            // The default dark goes back to the theme's own pill colour.
+            onPick={(bg, live) => (bg === PILL_SWATCHES[0] ? applyFlow((f) => fo.resetNodeStyle(f, id)) : set({ bg }, live))}
+          />
         </>
       )}
       {custom && <ResetButton onClick={() => applyFlow((f) => fo.resetNodeStyle(f, id))} />}
