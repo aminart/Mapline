@@ -373,8 +373,17 @@ export interface SitemapDoc {
   sitemap: Sitemap;
 }
 
-/** A persona on a persona links page: one of a mission map's personas, or a sheet that has no map. */
-export type PersonaRef = { kind: 'persona'; id: Id } | { kind: 'sheet'; id: Id };
+/** A persona on a persona links page: one of a mission map's personas, a sheet that has no map, or one of the page's own. */
+export type PersonaRef = { kind: 'persona'; id: Id } | { kind: 'sheet'; id: Id } | { kind: 'local'; id: Id };
+
+/** A persona of one persona links page only: no map, no sheet, its own colour. */
+export interface LocalPersona {
+  id: Id;
+  name: string;
+  role: string;
+  /** #RRGGBB. */
+  color: string;
+}
 
 /** A persona placed on the page: its card's top left corner, in pixels. */
 export interface PersonaNode {
@@ -427,6 +436,8 @@ export interface PersonaLinks {
   zones: PersonaZone[];
   relations: Relation[];
   types: RelationType[];
+  /** Personas of this page only (`{ kind: 'local' }` refs), with no sheet. */
+  locals?: LocalPersona[];
 }
 
 export interface PersonaLinksDoc {

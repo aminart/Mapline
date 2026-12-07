@@ -4,11 +4,12 @@
 import { useState } from 'react';
 import { activePersonaLinks, useStore, useT } from '../store';
 import * as pl from '../model/personaLinks';
-import { LINK_COLORS, personaAccent } from '../model/theme';
+import { LINK_COLORS, PERSONA_PALETTE, personaAccent } from '../model/theme';
 import type { Id, PersonaLinks, Relation, RelationType } from '../model/types';
-import { addPersonaFromLinks, docLabel } from '../actions';
-import { ColorMenu, IconButton, ToolMenu } from './ToolControls';
+import { addPersonaFromLinks, docLabel, sheetFromLocal } from '../actions';
+import { ColorMenu, IconButton, Swatches, ToolMenu } from './ToolControls';
 import { CenterIcon, CirclesIcon, FilterIcon, LinkIcon, PersonIcon, PersonLinksIcon, PlusIcon, SwapIcon, TrashIcon, ZoneIcon } from './Icons';
+import { readableOn } from '../model/color';
 import { DASH_LABEL, LineSample, currentType, initials } from './PersonaLinksView';
 import { cls } from './cls';
 
@@ -29,7 +30,7 @@ export function PersonaLinksToolbar() {
   const node = sel?.startsWith('pnode:') ? links.nodes.find((n) => n.id === sel.slice(6)) : undefined;
   const relation = sel?.startsWith('prel:') ? links.relations.find((r) => r.id === sel.slice(5)) : undefined;
   const zone = sel?.startsWith('pzone:') ? links.zones.find((z) => z.id === sel.slice(6)) : undefined;
-  const fromName = linkFrom ? pl.resolveRef(project, links.nodes.find((n) => n.id === linkFrom)?.ref ?? { kind: 'sheet', id: '' })?.name : undefined;
+  const fromName = linkFrom ? pl.resolveRef(project, links.nodes.find((n) => n.id === linkFrom)?.ref ?? { kind: 'sheet', id: '' }, pl.pageInfos(project, links))?.name : undefined;
   const addZone = () => {
     let made: Id | null = null;
     applyPersonaLinks((m) => {
@@ -93,13 +94,23 @@ export function PersonaLinksToolbar() {
   );
 }
 
-/** The project's personas not on the page yet, all of them at once, or a new one (with its sheet). */
+const PERSONA_COLORS = PERSONA_PALETTE.map((p) => p.color);
+
+/** A colour of the persona palette no persona of the page has yet, for the next one. */
+function nextColor(links: PersonaLinks): string {
+  const used = new Set((links.locals ?? []).map((l) => l.color.toUpperCase()));
+  return PERSONA_COLORS.find((c) => !used.has(c)) ?? PERSONA_COLORS[(links.locals?.length ?? 0) % PERSONA_COLORS.length];
+}
+
+/** The project's personas not on the page yet, all of them at once, or a new one: of this page only, or with its sheet. */
 function AddPersonaMenu({ links }: { links: PersonaLinks }) {
   const t = useT();
   const project = useStore((s) => s.project);
   const applyPersonaLinks = useStore((s) => s.applyPersonaLinks);
   const select = useStore((s) => s.select);
   const [name, setName] = useState('');
+  const [color, setColor] = useState(() => nextColor(links));
+  const [withSheet, setWithSheet] = useState(false);
   const on = new Set(links.nodes.map((n) => pl.refKey(n.ref)));
   const missing = pl.projectPersonaInfos(project).filter((p) => !on.has(pl.refKey(p.ref)));
   const add = (refs: pl.PersonaInfo['ref'][]) => {
@@ -168,18 +179,37 @@ function AddPersonaMenu({ links }: { links: PersonaLinks }) {
             onSubmit={(e) => {
               e.preventDefault();
               if (!name.trim()) return;
-              addPersonaFromLinks(name);
+              if (withSheet) addPersonaFromLinks(name, color);
+              else {
+                let made: Id | null = null;
+                applyPersonaLinks((m) => {
+                  const r = pl.addLocal(m, name, color);
+                  made = r.id;
+                  return r.links;
+                });
+                if (made) select(`pnode:${made}`);
+              }
               setName('');
+              setColor(nextColor(links));
               close();
             }}
           >
-            <PersonIcon />
+            <span className="plinks-avatar plinks-avatar-sm" style={{ background: color, color: readableOn(color) }} aria-hidden="true">
+              {initials(name)}
+            </span>
             <input className="text-field" aria-label={t('plinks.newPersonaName')} placeholder={t('plinks.newPersonaName')} value={name} onChange={(e) => setName(e.target.value)} />
             <button className="btn btn-sm" type="submit" disabled={!name.trim()}>
               {t('plinks.create')}
             </button>
           </form>
-          <span className="muted-sm">{t('plinks.newPersonaHint')}</span>
+          <Swatches label={t('plinks.personaColor')} list={PERSONA_COLORS} value={color} variant="fill" onPick={(hex) => setColor(hex)} />
+          <label className="plinks-check">
+            <input type="checkbox" checked={withSheet} onChange={(e) => setWithSheet(e.target.checked)} />
+            <span>
+              {t('plinks.newPersonaSheet')}
+              <span className="muted-sm plinks-check-hint">{t(withSheet ? 'plinks.newPersonaHint' : 'plinks.newPersonaLocalHint')}</span>
+            </span>
+          </label>
         </div>
       )}
     </ToolMenu>
@@ -326,17 +356,45 @@ function NodeControls({ links, id }: { links: PersonaLinks; id: Id }) {
   const select = useStore((s) => s.select);
   const applyPersonaLinks = useStore((s) => s.applyPersonaLinks);
   const node = links.nodes.find((n) => n.id === id);
-  const info = node ? pl.resolveRef(project, node.ref) : undefined;
+  const info = node ? pl.resolveRef(project, node.ref, pl.pageInfos(project, links)) : undefined;
   if (!node || !info) return null;
   const { accent, onAccent } = personaAccent(info.color, info.style);
+  const local = node.ref.kind === 'local' ? node.ref.id : null;
+  const setLocal = (patch: { name?: string; role?: string; color?: string }, coalesce?: string) => applyPersonaLinks((m) => pl.setLocal(m, local!, patch), coalesce ? { coalesce } : undefined);
   return (
     <div className="tool-group">
-      <span className="plinks-chip">
-        <span className="plinks-avatar plinks-avatar-sm" style={{ background: accent, color: onAccent }}>
-          {info.photo ? <img src={info.photo} alt="" /> : initials(info.name)}
+      {local ? (
+        <>
+          <ColorMenu label={t('plinks.personaColor')} list={PERSONA_COLORS} value={info.hex ?? accent} variant="fill" onPick={(hex, live) => setLocal({ color: hex }, live ? `local-color:${local}` : undefined)} />
+          <input
+            className="text-field plinks-local-name"
+            aria-label={t('plinks.localName')}
+            placeholder={t('plinks.localName')}
+            value={info.name}
+            onChange={(e) => setLocal({ name: e.target.value }, `local-name:${local}`)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+            }}
+          />
+          <input
+            className="text-field plinks-local-role"
+            aria-label={t('plinks.localRole')}
+            placeholder={t('plinks.localRole')}
+            value={info.role}
+            onChange={(e) => setLocal({ role: e.target.value }, `local-role:${local}`)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+            }}
+          />
+        </>
+      ) : (
+        <span className="plinks-chip">
+          <span className="plinks-avatar plinks-avatar-sm" style={{ background: accent, color: onAccent }}>
+            {info.photo ? <img src={info.photo} alt="" /> : initials(info.name)}
+          </span>
+          {info.name || t('doc.unnamed')}
         </span>
-        {info.name || t('doc.unnamed')}
-      </span>
+      )}
       <IconButton label={t('plinks.center')} onClick={() => setPlinks({ plinksView: 'circles', plinksCenter: id })}>
         <CenterIcon />
       </IconButton>
@@ -354,8 +412,13 @@ function NodeControls({ links, id }: { links: PersonaLinks; id: Id }) {
           <PersonIcon size={13} /> {t('plinks.openSheet')}
         </button>
       )}
+      {local && (
+        <IconButton label={t('plinks.makeSheet')} onClick={() => sheetFromLocal(id)}>
+          <PersonIcon />
+        </IconButton>
+      )}
       <IconButton
-        label={t('plinks.removeNode')}
+        label={t(local ? 'plinks.removeLocal' : 'plinks.removeNode')}
         onClick={() => {
           applyPersonaLinks((m) => pl.removeNode(m, id));
           select(null);

@@ -550,3 +550,10 @@
   color: var(--accent-ink);
   font-weight: 500;
 }
+.plinks-local-name {
+  width: 150px;
+  font-weight: 600;
+}
+.plinks-local-role {
+  width: 120px;
+}

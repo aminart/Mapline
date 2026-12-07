@@ -16,7 +16,7 @@ import { buildCsv } from './lib/exportCsv';
 import { ProjectFileError } from './model/serialize';
 import { createFlowDoc, createFlowProject, createFromTemplate, createMap, createSheet, createSheetProject, createPersonaLinksDoc, createSitemapDoc, createSitemapProject, sheetDoc, type FlowTemplateId, type SheetTemplateId, type TemplateId } from './model/templates';
 import { addDoc, duplicateMap, findDoc, missionMapOf, removeDoc, sheetIdentity, updatePersonaLinks, type CopyKind } from './model/project';
-import { addNodes, projectPersonaInfos } from './model/personaLinks';
+import { addNodes, nearestPaletteColor, projectPersonaInfos, replaceRef } from './model/personaLinks';
 import type { Id, MissionMapDoc, Project, Sitemap } from './model/types';
 import { withLinksKept } from './model/links';
 import { uid } from './model/ops';
@@ -119,9 +119,9 @@ export function addPersonaLinks() {
  * A new persona, from a persona links page: its sheet (with no map) is added
  * to the project, and the persona to the page, selected. The page stays shown.
  */
-export function addPersonaFromLinks(name: string) {
+export function addPersonaFromLinks(name: string, color?: string) {
   const { applyProject, docId, lang, select } = useStore.getState();
-  const sheet = sheetDoc({ ...createSheet('classic', lang), name: name.trim() });
+  const sheet = sheetDoc({ ...createSheet('classic', lang), name: name.trim(), ...(color ? { color: nearestPaletteColor(color) } : {}) });
   let node: Id | undefined;
   applyProject((p) => {
     const withSheet = addDoc(p, sheet);
@@ -132,6 +132,21 @@ export function addPersonaFromLinks(name: string) {
     });
   });
   if (node) select(`pnode:${node}`);
+}
+
+/**
+ * Gives a persona of the active persona links page its own sheet: the card
+ * then shows the sheet, with the same relations. The page stays shown.
+ */
+export function sheetFromLocal(nodeId: Id) {
+  const { applyProject, docId, lang, project } = useStore.getState();
+  const doc = findDoc(project, docId);
+  if (doc?.kind !== 'persona-links') return;
+  const node = doc.links.nodes.find((n) => n.id === nodeId);
+  const local = node?.ref.kind === 'local' ? doc.links.locals?.find((l) => l.id === node.ref.id) : undefined;
+  if (!local) return;
+  const sheet = sheetDoc({ ...createSheet('classic', lang), name: local.name, role: local.role, color: nearestPaletteColor(local.color) });
+  applyProject((p) => updatePersonaLinks(addDoc(p, sheet), docId, (links) => replaceRef(links, nodeId, { kind: 'sheet', id: sheet.id })));
 }
 
 /** Adds a map to the active project and shows it. */
