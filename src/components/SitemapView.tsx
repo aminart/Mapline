@@ -13,7 +13,7 @@ import { boardRef } from './Board';
 import { startDrag, useDropTarget } from './dnd';
 import { useFitText } from './useFitText';
 import { useFocusKey } from './useFocusKey';
-import { GripIcon, PlusIcon } from './Icons';
+import { GripIcon, PlusIcon, CloseIcon } from './Icons';
 import { docLabel } from '../actions';
 import { cls } from './cls';
 
@@ -86,6 +86,37 @@ export function useShown(sitemap: Sitemap | undefined): Shown | null {
   }, [project, sitemap, presentStep, folded, sitemapAs, sitemapAsMode, sitemapExporting]);
 }
 
+/** The draft beside a sitemap, in the right-hand panel: screens to add, things to change. Never exported. */
+export function SitemapDraftPanel() {
+  const t = useT();
+  const sitemap = useStore((s) => activeSitemap(s));
+  const applySitemap = useStore((s) => s.applySitemap);
+  const setDraftOpen = useStore((s) => s.setDraftOpen);
+  if (!sitemap) return null;
+  return (
+    <aside className="sheet-preview sitemap-draft-panel" aria-label={t('sitemap.draft')}>
+      <div className="sheet-preview-head">
+        <span className="eyebrow">{t('sitemap.draft')}</span>
+        <button className="icon-btn" aria-label={t('sitemap.draftClose')} title={t('sitemap.draftClose')} onClick={() => setDraftOpen(false)}>
+          <CloseIcon size={13} />
+        </button>
+      </div>
+      <textarea
+        className="text-field sitemap-draft-field"
+        aria-label={t('sitemap.draft')}
+        placeholder={t('sitemap.draftPlaceholder')}
+        autoFocus
+        value={sitemap.draft ?? ''}
+        onChange={(e) => {
+          const draft = e.target.value;
+          applySitemap((m) => sm.setSitemapDraft(m, draft), { coalesce: 'sitemap-draft' });
+        }}
+      />
+      <p className="muted-sm">{t('sitemap.draftHint')}</p>
+    </aside>
+  );
+}
+
 /** A sitemap: the counts for the estimate, the tree (or the list), the global screens. */
 export function SitemapView() {
   const zoom = useStore((s) => s.zoom);
@@ -106,7 +137,6 @@ export function SitemapView() {
         ref={boardRef}
       >
         <SitemapSummary full={full} shown={shown} />
-        {full.note?.trim() && <SitemapNote note={full.note} />}
         {view === 'tree' ? (
           <>
             <SitemapTree sitemap={sitemap} shown={shown} focus={focus instanceof Set ? focus : null} />
@@ -117,17 +147,6 @@ export function SitemapView() {
         )}
       </div>
     </div>
-  );
-}
-
-/** The note on the whole sitemap, under its counts; written from the toolbar. */
-function SitemapNote({ note }: { note: string }) {
-  const t = useT();
-  return (
-    <section className="sitemap-docnote" aria-label={t('sitemap.docNote')}>
-      <h3>{t('sitemap.docNote')}</h3>
-      <p>{note}</p>
-    </section>
   );
 }
 

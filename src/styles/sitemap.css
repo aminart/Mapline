@@ -914,32 +914,26 @@
   }
 }
 
-/* The note on the whole sitemap */
+/* The draft beside the sitemap */
 
-.sitemap-docnote {
-  margin-top: 10px;
-  padding: 10px 14px 12px;
-  max-width: 760px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius);
+.sitemap-draft-panel {
+  gap: 10px;
 }
-.sitemap-docnote h3 {
-  margin: 0 0 4px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.sitemap-docnote p {
-  margin: 0;
+.sitemap-draft-field {
+  flex: 1 1 auto;
+  min-height: 240px;
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  font: inherit;
   font-size: 13px;
-  line-height: 1.45;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
+  line-height: 1.5;
 }
-.sitemap-doc.has-focus .sitemap-docnote {
-  opacity: 0.18;
+.sitemap-draft-btn.is-on {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+.sitemap-draft-btn.is-filled:not(.is-on) {
+  color: var(--accent);
 }

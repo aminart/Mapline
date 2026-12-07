@@ -74,8 +74,8 @@ export function SitemapToolbar() {
       <div className="divider" />
       <AsMenu sitemap={sitemap} />
       <FilterMenu />
-      {/* The whole sitemap's note, with no screen selected: the screen's own tools need the room. */}
-      {!place && picked < 2 && <DocNoteMenu sitemap={sitemap} />}
+      {/* With no screen selected: the screen's own tools need the room. The panel has its own close button. */}
+      {!place && picked < 2 && <DraftButton sitemap={sitemap} />}
       <div className="divider" />
       {picked > 1 ? <ManyControls n={picked} /> : place ? <ScreenControls sitemap={sitemap} screen={place.screen} global={place.global} /> : <span className="hint">{t('sitemap.hint')}</span>}
     </div>
@@ -204,42 +204,23 @@ function AsMenu({ sitemap }: { sitemap: Sitemap }) {
   );
 }
 
-/** The note on the whole sitemap: shown under its counts, exported and presented with it. */
-function DocNoteMenu({ sitemap }: { sitemap: Sitemap }) {
+/** Opens the draft beside the sitemap, in the right-hand panel. */
+function DraftButton({ sitemap }: { sitemap: Sitemap }) {
   const t = useT();
-  const applySitemap = useStore((s) => s.applySitemap);
-  const has = !!sitemap.note?.trim();
+  const open = useStore((s) => s.draftOpen);
+  const setDraftOpen = useStore((s) => s.setDraftOpen);
+  const has = !!sitemap.draft?.trim();
   return (
-    <ToolMenu
-      label={t('sitemap.docNote')}
-      title={has ? `${t('sitemap.docNote')} : ${sitemap.note}` : t('sitemap.docNote')}
-      className={cls('sitemap-docnote-menu', has && 'is-filled')}
-      face={
-        <>
-          <NoteIcon size={14} />
-          <span className="tool-pill-text">{t('sitemap.docNoteShort')}</span>
-        </>
-      }
+    <button
+      className={cls('tool-pill sitemap-draft-btn', open && 'is-on', has && 'is-filled')}
+      aria-pressed={open}
+      aria-label={t('sitemap.draft')}
+      title={t('sitemap.draftTitle')}
+      onClick={() => setDraftOpen(!open)}
     >
-      {() => (
-        <div className="sitemap-menu sitemap-note-menu" role="group" aria-label={t('sitemap.docNote')}>
-          <span className="tool-kind">{t('sitemap.docNote')}</span>
-          <textarea
-            className="text-field sitemap-note-field"
-            aria-label={t('sitemap.docNote')}
-            placeholder={t('sitemap.docNotePlaceholder')}
-            rows={6}
-            autoFocus
-            value={sitemap.note ?? ''}
-            onChange={(e) => {
-              const note = e.target.value;
-              applySitemap((m) => sm.setSitemapNote(m, note), { coalesce: 'sitemap-note' });
-            }}
-          />
-          <span className="muted-sm">{t('sitemap.docNoteHint')}</span>
-        </div>
-      )}
-    </ToolMenu>
+      <NoteIcon size={14} />
+      <span className="tool-pill-text">{t('sitemap.draft')}</span>
+    </button>
   );
 }
 

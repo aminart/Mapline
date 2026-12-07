@@ -146,19 +146,25 @@ test('presents a sitemap branch by branch, in the app and in the HTML export', a
   await expect(page.getByRole('button', { name: 'Suivant' })).toBeDisabled();
 });
 
-test('writes a note on the whole sitemap, shown under the counts', async ({ page }) => {
+test('keeps a draft in the panel beside the sitemap, out of the exports', async ({ page }) => {
   await startSitemap(page);
   await buildTree(page);
-  await expect(page.locator('.sitemap-docnote')).toHaveCount(0);
   // Offered with no screen selected.
   await page.locator('.sitemap-globals-head').click();
-  await toolbar(page).getByRole('button', { name: 'Note globale' }).click();
-  await page.keyboard.type('Périmètre : site public.\nÀ valider avec le métier.');
-  await page.keyboard.press('Escape');
-  const note = page.locator('.sitemap-docnote');
-  await expect(note).toContainText('Périmètre : site public.');
-  await expect(note).toContainText('À valider avec le métier.');
-  // A screen selected: its own tools, the note's menu out of the way.
+  await toolbar(page).getByRole('button', { name: 'Brouillon' }).click();
+  const panel = page.locator('.sitemap-draft-panel');
+  await expect(panel).toBeVisible();
+  await page.keyboard.type('À intégrer : FAQ, suivi de commande.\nÀ modifier : le panier.');
+  // The tree stays in view, and can still be worked on.
+  await expect(page.locator('.sitemap-card')).toHaveCount(6);
   await pick(page, 'Commandes');
-  await expect(toolbar(page).getByRole('button', { name: 'Note globale' })).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  await expect(toolbar(page).getByRole('button', { name: 'Brouillon' })).toHaveCount(0);
+  // Not on the sitemap itself: nothing of it in its exports.
+  await expect(page.locator('.sitemap-doc')).not.toContainText('À intégrer');
+  await panel.getByRole('button', { name: 'Fermer le brouillon' }).click();
+  await expect(panel).toHaveCount(0);
+  await page.locator('.sitemap-globals-head').click();
+  await toolbar(page).getByRole('button', { name: 'Brouillon' }).click();
+  await expect(page.locator('.sitemap-draft-panel textarea')).toHaveValue('À intégrer : FAQ, suivi de commande.\nÀ modifier : le panier.');
 });

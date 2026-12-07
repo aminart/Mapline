@@ -27,6 +27,7 @@ import { NewFlowDialog, NewMapDialog, NewProjectDialog, StartScreen } from './co
 import { WhatsNew } from './components/WhatsNew';
 import { BusyOverlay } from './components/BusyOverlay';
 import { CommentsPanel } from './components/CommentsPanel';
+import { SitemapDraftPanel } from './components/SitemapView';
 import { ExportDialog } from './components/ExportDialog';
 import { PresentationBar, fitToWindow, presentGo, startPresentation, stopPresentation } from './components/Presentation';
 import { removeLink } from './model/ops';
@@ -166,7 +167,8 @@ export function App() {
   const presenting = useStore((s) => s.presentStep !== null);
   const kind = useStore((s) => findDoc(s.project, s.docId)?.kind);
   const commenting = useStore((s) => s.commentsOpen) && activeId !== null && !presenting;
-  const previewing = (useStore((s) => s.sheetPreview !== null) && kind === 'mission-map' && !presenting) || commenting;
+  const drafting = useStore((s) => s.draftOpen) && activeId !== null && kind === 'sitemap' && !presenting;
+  const previewing = (useStore((s) => s.sheetPreview !== null) && kind === 'mission-map' && !presenting) || commenting || drafting;
   const split = useFlowSplit() && !presenting;
 
   useEffect(() => {
@@ -269,6 +271,7 @@ export function App() {
         )}
         {activeId && kind === 'mission-map' && !presenting && <SheetPreview />}
         {commenting && <CommentsPanel />}
+        {drafting && <SitemapDraftPanel />}
       </div>
       {presenting && <PresentationBar />}
       {activeId && !presenting && (

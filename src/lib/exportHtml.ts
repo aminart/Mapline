@@ -341,7 +341,7 @@ export async function captureSitemapForHtml(board: HTMLElement, opts: RenderOpti
         return boundsOf(els.filter(shown).map((el) => drawnRectOf(el, board, 8)));
       });
       const dim = document.createElement('style');
-      dim.textContent = '.sitemap-doc .sitemap-card, .sitemap-doc .sitemap-line, .sitemap-doc .sitemap-also-lines, .sitemap-doc .sitemap-globals, .sitemap-doc .sitemap-summary, .sitemap-doc .sitemap-docnote { opacity: 0.18 !important; transition: none !important; }';
+      dim.textContent = '.sitemap-doc .sitemap-card, .sitemap-doc .sitemap-line, .sitemap-doc .sitemap-also-lines, .sitemap-doc .sitemap-globals, .sitemap-doc .sitemap-summary { opacity: 0.18 !important; transition: none !important; }';
       document.head.append(dim);
       let base: string;
       try {

@@ -616,9 +616,9 @@ export function screensText(screens: Screen[]): string {
   return lines.join('\n');
 }
 
-/** The note on the whole sitemap; an empty text drops it. */
-export function setSitemapNote(sitemap: Sitemap, note: string): Sitemap {
-  if ((sitemap.note ?? '') === note) return sitemap;
-  const { note: _old, ...rest } = sitemap;
-  return note.trim() ? { ...rest, note } : rest;
+/** The draft kept beside the sitemap; an empty text drops it. */
+export function setSitemapDraft(sitemap: Sitemap, draft: string): Sitemap {
+  if ((sitemap.draft ?? '') === draft) return sitemap;
+  const { draft: _old, ...rest } = sitemap;
+  return draft.trim() ? { ...rest, draft } : rest;
 }

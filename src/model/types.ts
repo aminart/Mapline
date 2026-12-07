@@ -373,8 +373,8 @@ export interface Sitemap {
   globals: Screen[];
   /** Presenting (and the HTML export) goes persona by persona, through these; unset: the whole sitemap. */
   presentAs?: Id[];
-  /** A note on the whole sitemap: shown under its counts, in exports and presentations too. */
-  note?: string;
+  /** A draft beside the sitemap (screens to add, things to change): never exported nor presented. */
+  draft?: string;
 }
 
 export interface SitemapDoc {
