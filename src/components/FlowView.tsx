@@ -27,7 +27,7 @@ import { showTwin } from './compareNav';
 import { placeGhosts, type LinkDiff } from '../model/states';
 import { FlowPresentationFocus } from './Presentation';
 import { BeforeText, ChangeTag } from './ChangeMarks';
-import { shown } from '../lib/shownColor';
+import { pillColors, shown } from '../lib/shownColor';
 
 const DIRECTIONS: fo.Direction[] = ['up', 'right', 'down', 'left'];
 
@@ -401,8 +401,8 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
         top: box.y,
         width: box.w,
         height: box.h,
-        // Start and end are dark pills: the card fill applies to activities and choices.
-        ...(pill ? {} : { ...b.box, borderTopColor: flowCardTop(b.custom, accent) }),
+        // Start and end are pills, dark unless given a colour of their own.
+        ...(pill ? pillColors(b.custom?.bg) : { ...b.box, borderTopColor: flowCardTop(b.custom, accent) }),
       }}
       data-node={node.id}
       data-reveal={node.col}

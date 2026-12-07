@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { darkPaletteCss, shown, shownBox, themable } from './shownColor';
+import { darkPaletteCss, pillColors, shown, shownBox, themable } from './shownColor';
 import { BORDER_SWATCHES, CHOICE_STYLE, FILL_SWATCHES, LINK_COLORS, PERSONA_PALETTE, TAG_PALETTE, TEXT_SWATCHES, defaultStyle } from '../model/theme';
 import type { BoxKind } from '../model/types';
 
@@ -45,5 +45,16 @@ describe('colours in the dark theme', () => {
     const css = darkPaletteCss();
     expect(css).toMatch(/^:root\[data-theme='dark'\]\{[^}]*--mcb-ffffff:#1C2038;/);
     expect(css).toMatch(/\.is-exporting\{[^}]*--mcb-ffffff:initial;/);
+  });
+
+  it('colours a flow start or end pill, its text reading on it', () => {
+    expect(pillColors(undefined)).toBeUndefined();
+    // A strong colour: white text, the pill as it is in both themes.
+    expect(pillColors('#0F766E')).toMatchObject({ '--pill': '#0F766E', '--pill-text': '#FFFFFF' });
+    // A light palette fill: dark text, both following the dark theme.
+    const light = pillColors('#FFF4C2')!;
+    expect(light['--pill']).toContain('--mcb-fff4c2');
+    expect(light['--pill-text']).toContain('--mci-191b20');
+    expect(light['--pill-ink']).toContain('color-mix');
   });
 });
