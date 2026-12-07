@@ -119,7 +119,7 @@
   text-align: center;
   font-weight: 600;
   font-size: 13px;
-  color: #fff !important;
+  color: var(--pill-text, #fff) !important;
 }
 .flow-start .flow-pill-text::placeholder,
 .flow-end .flow-pill-text::placeholder {
