@@ -85,6 +85,12 @@ interface State extends DocState {
   sitemapView: 'tree' | 'list';
   /** Sitemaps: screens not matching it are dimmed; see SitemapFilter. */
   sitemapFilter: string;
+  /** Sitemaps: seen as this persona (« Voir comme »); null: every persona. */
+  sitemapAs: Id | null;
+  /** Sitemaps, seen as a persona: what it doesn't reach is dimmed, or hidden. Presenting and exports always hide it. */
+  sitemapAsMode: 'dim' | 'hide';
+  /** Sitemaps: an export under way, which hides what the persona seen as doesn't reach. */
+  sitemapExporting: boolean;
   /** Sitemaps: screens whose children are hidden, while the app runs. */
   folded: Record<Id, true>;
   /** Persona links: personas where placed, or in circles around one. */
@@ -111,6 +117,7 @@ interface State extends DocState {
   applySitemap: (fn: (sitemap: Sitemap) => Sitemap, opts?: { coalesce?: string }) => void;
   setSitemapView: (view: 'tree' | 'list') => void;
   setSitemapFilter: (filter: string) => void;
+  setSitemapAs: (as: Id | null, mode?: 'dim' | 'hide') => void;
   /** Hides or shows the screens under `id`. */
   setFolded: (id: Id, folded: boolean) => void;
   setAllFolded: (ids: Id[]) => void;
@@ -313,6 +320,9 @@ export const useStore = create<State>((set, get) => ({
   compareView: 'split',
   sitemapView: 'tree',
   sitemapFilter: 'all',
+  sitemapAs: null,
+  sitemapAsMode: 'dim',
+  sitemapExporting: false,
   folded: {},
   plinksView: 'network',
   plinksCenter: null,
@@ -348,6 +358,7 @@ export const useStore = create<State>((set, get) => ({
   setPlinks: (patch) => set(patch),
   setSitemapView: (sitemapView) => set({ sitemapView }),
   setSitemapFilter: (sitemapFilter) => set({ sitemapFilter }),
+  setSitemapAs: (sitemapAs, sitemapAsMode) => set(sitemapAsMode ? { sitemapAs, sitemapAsMode } : { sitemapAs }),
   setFolded: (id, folded) => {
     const current = get().folded;
     if (Boolean(current[id]) === folded) return;

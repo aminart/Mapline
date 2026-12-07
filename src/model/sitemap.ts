@@ -62,7 +62,7 @@ function mapLists(sitemap: Sitemap, fn: (list: Screen[], owner: Screen | null, g
   };
   const roots = visit(sitemap.roots, null);
   const globals = fn(sitemap.globals, null, true);
-  return roots === sitemap.roots && globals === sitemap.globals ? sitemap : { roots, globals };
+  return roots === sitemap.roots && globals === sitemap.globals ? sitemap : { ...sitemap, roots, globals };
 }
 
 /** Applies `fn` to the screen `id`. */
@@ -225,10 +225,12 @@ export function pasteScreens(
   screens.forEach(mark);
   const here = new Set(allScreens(sitemap).map((p) => p.screen.id));
   const copy = (s: Screen): Screen => {
-    const { personaIds, links, also, extras, ...rest } = s;
+    const { personaIds, links, also, extras, noteBy, ...rest } = s;
     const out: Screen = { ...rest, id: fresh.get(s.id)!, children: s.children.map(copy) };
     const p = personaIds?.filter(known.persona);
     if (p?.length) out.personaIds = p;
+    const nb = noteBy ? Object.entries(noteBy).filter(([k, v]) => known.persona(k) && v.trim()) : [];
+    if (nb.length) out.noteBy = Object.fromEntries(nb);
     const l = links?.filter((x) => known.doc(x.docId));
     if (l?.length) out.links = clone(l);
     const a = also?.flatMap((x) => (fresh.has(x) ? [fresh.get(x)!] : here.has(x) ? [x] : []));
@@ -335,7 +337,7 @@ export function setGlobal(sitemap: Sitemap, id: Id, global: boolean): Sitemap {
   }
   const globals = sitemap.globals.filter((s) => s.id !== id);
   const first = sitemap.roots[0];
-  if (!first) return { roots: [place.screen], globals };
+  if (!first) return { ...sitemap, roots: [place.screen], globals };
   return updateScreen({ ...sitemap, globals }, first.id, (s) => ({ ...s, children: s.children.concat([place.screen]) }));
 }
 
@@ -458,10 +460,15 @@ export interface SitemapStats {
   extrasToDo: number;
 }
 
-/** What the sitemap holds, for the estimate: folded branches count too. */
-export function sitemapStats(sitemap: Sitemap): SitemapStats {
-  const stats: SitemapStats = { levels: [], globals: sitemap.globals.length, total: 0, status: { existing: 0, new: 0, redo: 0 }, modals: 0, extras: 0, extrasToDo: 0 };
+/**
+ * What the sitemap holds, for the estimate: folded branches count too.
+ * Screens in `skip` (those a persona only passes through) are not counted.
+ */
+export function sitemapStats(sitemap: Sitemap, skip?: Set<Id>): SitemapStats {
+  const stats: SitemapStats = { levels: [], globals: 0, total: 0, status: { existing: 0, new: 0, redo: 0 }, modals: 0, extras: 0, extrasToDo: 0 };
   for (const { screen, global, depth } of allScreens(sitemap)) {
+    if (skip?.has(screen.id)) continue;
+    if (global) stats.globals++;
     if (!global) stats.levels[depth] = (stats.levels[depth] ?? 0) + 1;
     const n = (screen.extras?.length ?? 0) + (isModal(screen) ? 1 : 0);
     if (isModal(screen)) stats.modals++;
@@ -506,20 +513,96 @@ export function branchIds(sitemap: Sitemap, id: Id): Set<Id> {
   return out;
 }
 
-/** One step of a sitemap's presentation, after its overview. */
-export type PresentPart = { kind: 'branch'; id: Id } | { kind: 'globals' };
+/** One step of a sitemap's presentation, after its overview; `as` names the persona it is seen as. */
+export type PresentPart = { kind: 'overview'; as: Id } | { kind: 'branch'; id: Id; as?: Id } | { kind: 'globals'; as?: Id };
 
 /**
  * What presenting a sitemap goes through after its overview: each branch,
  * cut as for the PDF (the second level under a single top screen, else each
  * top screen), then the global screens. Folded screens hide their branches.
+ * Seen as a persona (`as`), only what it reaches. Persona by persona
+ * (`personas`): for each, the tree it sees, then its branches and global screens.
  */
-export function presentParts(sitemap: Sitemap, folded: (id: Id) => boolean): PresentPart[] {
-  const single = sitemap.roots.length === 1 ? sitemap.roots[0] : null;
-  const tops = single ? (folded(single.id) ? [] : single.children) : sitemap.roots;
-  const parts: PresentPart[] = tops.map((s) => ({ kind: 'branch', id: s.id }));
-  if (sitemap.globals.length) parts.push({ kind: 'globals' });
-  return parts;
+export function presentParts(sitemap: Sitemap, folded: (id: Id) => boolean, opts: { as?: Id | null; personas?: Id[] } = {}): PresentPart[] {
+  const one = (as: Id | null): PresentPart[] => {
+    const view = as ? viewAs(sitemap, as).sitemap : sitemap;
+    const single = view.roots.length === 1 ? view.roots[0] : null;
+    const tops = single ? (folded(single.id) ? [] : single.children) : view.roots;
+    const parts: PresentPart[] = tops.map((s) => (as ? { kind: 'branch', id: s.id, as } : { kind: 'branch', id: s.id }));
+    if (view.globals.length) parts.push(as ? { kind: 'globals', as } : { kind: 'globals' });
+    return parts;
+  };
+  if (opts.personas?.length) return opts.personas.flatMap((p): PresentPart[] => [{ kind: 'overview', as: p }, ...one(p)]);
+  return one(opts.as ?? null);
+}
+
+/**
+ * The personas a screen is for: its own, else those of the screen above it.
+ * None at all means every persona.
+ */
+export function seenBy(sitemap: Sitemap, id: Id, as: Id | null): boolean {
+  if (!as) return true;
+  const { ids } = screenPersonas(sitemap, id);
+  return ids.length === 0 || ids.includes(as);
+}
+
+/**
+ * The sitemap as one persona sees it: the screens it reaches, and above them
+ * the screens it only passes through (`ghosts`, kept so that the tree holds
+ * together). Global screens it doesn't reach are left out. A screen with no
+ * persona, here or above it, is for everyone.
+ */
+export function viewAs(sitemap: Sitemap, as: Id): { sitemap: Sitemap; ghosts: Set<Id> } {
+  const ghosts = new Set<Id>();
+  const keep = (list: Screen[], above: Id[]): Screen[] =>
+    list.flatMap((s) => {
+      const ids = s.personaIds?.length ? s.personaIds : above;
+      const sees = ids.length === 0 || ids.includes(as);
+      const children = keep(s.children, ids);
+      if (!sees && children.length === 0) return [];
+      if (!sees) ghosts.add(s.id);
+      return [children.length === s.children.length && children.every((c, i) => c === s.children[i]) ? s : { ...s, children }];
+    });
+  const roots = keep(sitemap.roots, []);
+  const globals = sitemap.globals.filter((g) => !g.personaIds?.length || g.personaIds.includes(as));
+  return { sitemap: { ...sitemap, roots, globals }, ghosts };
+}
+
+/** The personas named anywhere in the sitemap, in the order first met. */
+export function usedPersonas(sitemap: Sitemap): Id[] {
+  const out = new Set<Id>();
+  for (const { screen } of allScreens(sitemap)) {
+    screen.personaIds?.forEach((p) => out.add(p));
+    Object.keys(screen.noteBy ?? {}).forEach((p) => out.add(p));
+  }
+  return [...out];
+}
+
+/** The expected content a persona reads: its own version, else the common one. */
+export function screenNote(screen: Screen, as: Id | null): { text: string; own: boolean } {
+  const mine = as ? screen.noteBy?.[as] : undefined;
+  if (mine?.trim()) return { text: mine, own: true };
+  return { text: screen.note ?? '', own: false };
+}
+
+/** Writes the expected content of one persona (an empty one goes back to the common content). */
+export function setScreenNoteFor(sitemap: Sitemap, id: Id, personaId: Id, note: string): Sitemap {
+  return updateScreen(sitemap, id, (s) => {
+    const before = s.noteBy?.[personaId] ?? '';
+    if (before === note || (!before && !note.trim())) return s;
+    const { noteBy: _old, ...rest } = s;
+    const next = { ...(s.noteBy ?? {}) };
+    if (note.trim()) next[personaId] = note;
+    else delete next[personaId];
+    return Object.keys(next).length ? { ...rest, noteBy: next } : rest;
+  });
+}
+
+/** The personas presenting goes through, one after the other; none: the whole sitemap at once. */
+export function setPresentAs(sitemap: Sitemap, ids: Id[]): Sitemap {
+  const { presentAs: _old, ...rest } = sitemap;
+  if (!ids.length) return sitemap.presentAs ? rest : sitemap;
+  return { ...rest, presentAs: ids };
 }
 
 /** The names of copied screens, one per line, indented by level: what a copy puts on the system clipboard. */

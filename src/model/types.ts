@@ -359,6 +359,8 @@ export interface Screen {
   kind?: 'modal';
   /** What the screen should show: its expected content. */
   note?: string;
+  /** The expected content for one persona, where it differs from `note`: by persona id. */
+  noteBy?: Record<Id, string>;
   /** Other screens it can also be reached from: a second path, drawn dashed. */
   also?: Id[];
 }
@@ -369,6 +371,8 @@ export interface Sitemap {
   roots: Screen[];
   /** Screens reached from everywhere (account, sign in, legal notice): no children. */
   globals: Screen[];
+  /** Presenting (and the HTML export) goes persona by persona, through these; unset: the whole sitemap. */
+  presentAs?: Id[];
 }
 
 export interface SitemapDoc {

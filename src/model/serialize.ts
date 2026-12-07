@@ -316,6 +316,7 @@ function parseSitemap(input: unknown): Sitemap {
       }));
       const also = Array.isArray(raw.also) ? [...new Set(raw.also.filter((a): a is string => typeof a === 'string' && a !== '' && a !== screenId))] : [];
       const note = typeof raw.note === 'string' ? raw.note : '';
+      const noteBy = isObject(raw.noteBy) ? Object.entries(raw.noteBy).filter((e): e is [string, string] => e[0] !== '' && typeof e[1] === 'string' && e[1].trim() !== '') : [];
       return [
         {
           id: screenId,
@@ -328,11 +329,13 @@ function parseSitemap(input: unknown): Sitemap {
           ...(extras.length ? { extras } : {}),
           ...(raw.kind === 'modal' ? { kind: 'modal' as const } : {}),
           ...(note.trim() ? { note } : {}),
+          ...(noteBy.length ? { noteBy: Object.fromEntries(noteBy) } : {}),
           ...(also.length ? { also } : {}),
         },
       ];
     });
-  return { roots: screens(input.roots, 0, false), globals: screens(input.globals, 0, true) };
+  const presentAs = Array.isArray(input.presentAs) ? [...new Set(input.presentAs.filter((p): p is string => typeof p === 'string' && p !== ''))] : [];
+  return { roots: screens(input.roots, 0, false), globals: screens(input.globals, 0, true), ...(presentAs.length ? { presentAs } : {}) };
 }
 
 const DIRS: RelationDir[] = ['to', 'both', 'none'];
