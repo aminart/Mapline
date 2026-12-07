@@ -335,7 +335,8 @@ function parseSitemap(input: unknown): Sitemap {
       ];
     });
   const presentAs = Array.isArray(input.presentAs) ? [...new Set(input.presentAs.filter((p): p is string => typeof p === 'string' && p !== ''))] : [];
-  return { roots: screens(input.roots, 0, false), globals: screens(input.globals, 0, true), ...(presentAs.length ? { presentAs } : {}) };
+  const note = typeof input.note === 'string' && input.note.trim() ? input.note : '';
+  return { roots: screens(input.roots, 0, false), globals: screens(input.globals, 0, true), ...(presentAs.length ? { presentAs } : {}), ...(note ? { note } : {}) };
 }
 
 const DIRS: RelationDir[] = ['to', 'both', 'none'];

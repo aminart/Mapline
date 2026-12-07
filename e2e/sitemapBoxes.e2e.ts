@@ -145,3 +145,20 @@ test('presents a sitemap branch by branch, in the app and in the HTML export', a
   await expect(name).toHaveText('Écrans globaux');
   await expect(page.getByRole('button', { name: 'Suivant' })).toBeDisabled();
 });
+
+test('writes a note on the whole sitemap, shown under the counts', async ({ page }) => {
+  await startSitemap(page);
+  await buildTree(page);
+  await expect(page.locator('.sitemap-docnote')).toHaveCount(0);
+  // Offered with no screen selected.
+  await page.locator('.sitemap-globals-head').click();
+  await toolbar(page).getByRole('button', { name: 'Note globale' }).click();
+  await page.keyboard.type('Périmètre : site public.\nÀ valider avec le métier.');
+  await page.keyboard.press('Escape');
+  const note = page.locator('.sitemap-docnote');
+  await expect(note).toContainText('Périmètre : site public.');
+  await expect(note).toContainText('À valider avec le métier.');
+  // A screen selected: its own tools, the note's menu out of the way.
+  await pick(page, 'Commandes');
+  await expect(toolbar(page).getByRole('button', { name: 'Note globale' })).toHaveCount(0);
+});

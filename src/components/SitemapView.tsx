@@ -106,6 +106,7 @@ export function SitemapView() {
         ref={boardRef}
       >
         <SitemapSummary full={full} shown={shown} />
+        {full.note?.trim() && <SitemapNote note={full.note} />}
         {view === 'tree' ? (
           <>
             <SitemapTree sitemap={sitemap} shown={shown} focus={focus instanceof Set ? focus : null} />
@@ -116,6 +117,17 @@ export function SitemapView() {
         )}
       </div>
     </div>
+  );
+}
+
+/** The note on the whole sitemap, under its counts; written from the toolbar. */
+function SitemapNote({ note }: { note: string }) {
+  const t = useT();
+  return (
+    <section className="sitemap-docnote" aria-label={t('sitemap.docNote')}>
+      <h3>{t('sitemap.docNote')}</h3>
+      <p>{note}</p>
+    </section>
   );
 }
 

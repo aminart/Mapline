@@ -615,3 +615,10 @@ export function screensText(screens: Screen[]): string {
   screens.forEach((s) => visit(s, 0));
   return lines.join('\n');
 }
+
+/** The note on the whole sitemap; an empty text drops it. */
+export function setSitemapNote(sitemap: Sitemap, note: string): Sitemap {
+  if ((sitemap.note ?? '') === note) return sitemap;
+  const { note: _old, ...rest } = sitemap;
+  return note.trim() ? { ...rest, note } : rest;
+}
