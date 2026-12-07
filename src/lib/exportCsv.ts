@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Blueprint } from '../model/types';
-import { activityKey, cellCardKeys, DIVIDER_TOP, normalizePhases } from '../model/ops';
+import { activityKey, cellCardKeys, DIVIDER_TOP, needsKey, normalizePhases } from '../model/ops';
 
 export interface CsvLabels {
   objective: string;
@@ -13,6 +13,9 @@ export interface CsvLabels {
   /** Prefix of a second card sharing a cell, e.g. "ou". */
   or: string;
   info: string;
+  /** Row heads of a persona's needs and frustrations. */
+  needs: string;
+  pains: string;
 }
 
 function cell(value: string, sep: string): string {
@@ -55,6 +58,11 @@ export function buildCsv(doc: Blueprint, labels: CsvLabels, sep: ',' | ';'): str
         .join('\n'),
     );
     rows.push([head, ...cells]);
+    if (p.showNeeds) {
+      for (const field of ['needs', 'pains'] as const) {
+        rows.push([`${p.name} · ${labels[field]}`, ...doc.steps.map((s) => (doc.needs?.[needsKey(p.id, s.id)]?.[field] ?? '').trim())]);
+      }
+    }
     const divider = doc.dividers.find((d) => d.after === p.id);
     if (divider) rows.push([`— ${divider.label} —`]);
   }

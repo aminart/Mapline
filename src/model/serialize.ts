@@ -1,7 +1,7 @@
 // Mapline Copyright (C) 2026 Albane Minart
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { BlockView, Blueprint, Flow, FlowNode, FlowNodeKind, FlowSource, Id, LinkSide, LinkStyle, PersonaLinks, PersonaNode, PersonaSheet, Relation, RelationDash, RelationDir, RelationType, Project, ProjectDoc, SceneFormat, Screen, ScreenExtraKind, ScreenLink, ScreenStatus, SheetBlock, Sitemap, TextRow } from './types';
+import type { BlockView, Blueprint, Flow, FlowNode, FlowNodeKind, FlowSource, Id, LinkSide, LinkStyle, PersonaLinks, PersonaNeeds, PersonaNode, PersonaSheet, Relation, RelationDash, RelationDir, RelationType, Project, ProjectDoc, SceneFormat, Screen, ScreenExtraKind, ScreenLink, ScreenStatus, SheetBlock, Sitemap, TextRow } from './types';
 import { normalizePhases, SCENE_FORMATS, uid } from './ops';
 import { PROJECT_VERSION } from './project';
 
@@ -101,6 +101,7 @@ function parseMap(input: unknown): Blueprint {
       name: String(p.name ?? ''),
       role: String(p.role ?? ''),
       color: typeof p.color === 'number' ? p.color : i,
+      ...(p.showNeeds ? { showNeeds: true } : {}),
     })),
     activities: raw.activities ?? {},
     scenes: raw.scenes ?? {},
@@ -110,7 +111,22 @@ function parseMap(input: unknown): Blueprint {
     ...textRowsOf(raw),
     storyboard: Boolean(raw.storyboard),
     ...(SCENE_FORMATS.includes(raw.sceneFormat as SceneFormat) ? { sceneFormat: raw.sceneFormat as SceneFormat } : {}),
+    ...needsOf(raw.needs),
   };
+}
+
+/** The needs and frustrations, keeping only their texts. */
+function needsOf(input: unknown): Pick<Blueprint, 'needs'> {
+  if (!isObject(input)) return {};
+  const needs: NonNullable<Blueprint['needs']> = {};
+  for (const [key, v] of Object.entries(input)) {
+    if (!isObject(v)) continue;
+    const entry: PersonaNeeds = {};
+    if (typeof v.needs === 'string' && v.needs) entry.needs = v.needs;
+    if (typeof v.pains === 'string' && v.pains) entry.pains = v.pains;
+    if (entry.needs || entry.pains) needs[key] = entry;
+  }
+  return Object.keys(needs).length ? { needs } : {};
 }
 
 /**

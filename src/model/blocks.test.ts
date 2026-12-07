@@ -111,6 +111,13 @@ describe('steps and phases', () => {
     expect(next.steps[1].slots.some((s) => doc.steps[0].slots.includes(s))).toBe(false);
   });
 
+  it('pastes the needs and frustrations of the copied steps', () => {
+    const doc = ops.setNeeds(ops.setNeeds(map(), 'p', 's1', 'needs', 'Comprendre'), 'q', 's2', 'pains', 'Autre étape');
+    const { doc: next, stepIds } = pasteColumns(doc, columnsFromSteps(doc, ['s1'])!, 1);
+    expect(next.needs?.[ops.needsKey('p', stepIds[0])]).toEqual({ needs: 'Comprendre' });
+    expect(Object.keys(next.needs ?? {})).toHaveLength(3);
+  });
+
   it('pastes phases with their steps before phase `at`', () => {
     const doc = map();
     const block = columnsFromPhases(doc, ['f1'])!;
