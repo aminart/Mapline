@@ -298,6 +298,8 @@ function parseSitemap(input: unknown): Sitemap {
         kind: EXTRA_KINDS.includes(x.kind as ScreenExtraKind) ? (x.kind as ScreenExtraKind) : 'modal',
         name: str(x.name),
       }));
+      const also = Array.isArray(raw.also) ? [...new Set(raw.also.filter((a): a is string => typeof a === 'string' && a !== '' && a !== screenId))] : [];
+      const note = typeof raw.note === 'string' ? raw.note : '';
       return [
         {
           id: screenId,
@@ -308,6 +310,9 @@ function parseSitemap(input: unknown): Sitemap {
           ...(personaIds.length ? { personaIds } : {}),
           ...(links.length ? { links } : {}),
           ...(extras.length ? { extras } : {}),
+          ...(raw.kind === 'modal' ? { kind: 'modal' as const } : {}),
+          ...(note.trim() ? { note } : {}),
+          ...(also.length ? { also } : {}),
         },
       ];
     });

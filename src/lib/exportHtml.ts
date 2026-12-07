@@ -57,12 +57,13 @@ export interface HtmlColumn extends BarText {
 }
 
 export interface HtmlDoc {
-  kind: 'map' | 'flow' | 'page';
+  /** A sitemap is shown branch by branch: its `steps` are its branches, then its global screens. */
+  kind: 'map' | 'flow' | 'sitemap' | 'page';
   width: number;
   height: number;
   /** The document as shown, arrows drawn apart (maps and flows). */
   image: string;
-  /** Map: every step dimmed. Flow: no card yet. */
+  /** Map: every step dimmed. Flow: no card yet. Sitemap: every screen dimmed. */
   base?: string;
   /** Where the arrows' layer is on the document. */
   layer: { x: number; y: number };
@@ -311,6 +312,44 @@ export async function captureForHtml(board: HTMLElement, opts: RenderOptions, ki
         base = await picture(board, opts.scale, (el) => isArrow(el) || (el instanceof HTMLElement && el.dataset.reveal !== undefined && !!el.closest('.flow')));
       }
       return { width, height, image, base, layer, arrows, labels, steps, columns, flowBox };
+    } finally {
+      thaw();
+    }
+  });
+}
+
+/** Where a sitemap's part is: a branch's cards (with what hangs from them), or the global screens. */
+export type SitemapPartRef = { kind: 'branch'; ids: string[] } | { kind: 'globals' };
+
+/**
+ * Pictures the sitemap shown in the app, laid out for export, then once more
+ * with every screen dimmed; also where each part presented (a branch, the
+ * global screens) is drawn.
+ */
+export async function captureSitemapForHtml(board: HTMLElement, opts: RenderOptions, parts: SitemapPartRef[]): Promise<{ width: number; height: number; image: string; base: string; parts: Rect[] }> {
+  return withExportLayout(board, opts, async () => {
+    const thaw = freezeTexts(board);
+    try {
+      const width = board.offsetWidth;
+      const height = board.offsetHeight;
+      const image = await picture(board, opts.scale, () => false);
+      const rects = parts.map((part) => {
+        const els =
+          part.kind === 'globals'
+            ? Array.from(board.querySelectorAll<HTMLElement>('.sitemap-globals'))
+            : part.ids.flatMap((id) => Array.from(board.querySelectorAll<HTMLElement>(`.sitemap-tree [data-screen="${CSS.escape(id)}"]`)));
+        return boundsOf(els.filter(shown).map((el) => drawnRectOf(el, board, 8)));
+      });
+      const dim = document.createElement('style');
+      dim.textContent = '.sitemap-doc .sitemap-card, .sitemap-doc .sitemap-line, .sitemap-doc .sitemap-also-lines, .sitemap-doc .sitemap-globals, .sitemap-doc .sitemap-summary { opacity: 0.18 !important; transition: none !important; }';
+      document.head.append(dim);
+      let base: string;
+      try {
+        base = await picture(board, opts.scale, () => false);
+      } finally {
+        dim.remove();
+      }
+      return { width, height, image, base, parts: rects };
     } finally {
       thaw();
     }

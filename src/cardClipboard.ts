@@ -18,20 +18,24 @@
  */
 
 import { askConfirm } from './lib/confirm';
-import { activeFlow, activeMap, selectedKeys, t, useStore } from './store';
+import { activeFlow, activeMap, activeSitemap, selectedKeys, t, useStore } from './store';
+import { copyScreens, duplicateScreens, findScreen, pasteScreens, screensText } from './model/sitemap';
 import { findDoc, projectPersonas } from './model/project';
 import { activityKeyOf, normalizePhases, phaseIndexOf, removeActivity, removeStep } from './model/ops';
 import { findNode, removeNode } from './model/flow';
 import { clipFromFlow, clipFromMap, clipText as cardText, pasteInCell, pasteInFlow, pasteOnMap, type CardClip } from './model/clipboard';
 import { blockFromFlow, blockFromMap, columnsFromPhases, columnsFromSteps, pasteBlockInFlow, pasteBlockOnMap, pasteColumns, type CardBlock, type ColumnsBlock, type MapAnchor } from './model/blocks';
 import { flowsDetailing } from './model/links';
-import type { Blueprint, Id } from './model/types';
+import type { Blueprint, Id, Screen } from './model/types';
 
 /** Clipboard format holding the card itself, for another window of the app. */
 const MIME = 'application/x-mapline-card';
 
-/** What was copied: one card, a group of cards, or steps or phases. */
-type Clip = { kind: 'card'; card: CardClip } | CardBlock | ColumnsBlock;
+/** Boxes of a sitemap, each with the boxes under it. */
+type ScreensClip = { kind: 'screens'; screens: Screen[] };
+
+/** What was copied: one card, a group of cards, steps or phases, or boxes of a sitemap. */
+type Clip = { kind: 'card'; card: CardClip } | CardBlock | ColumnsBlock | ScreensClip;
 
 let clip: Clip | null = null;
 
@@ -43,6 +47,7 @@ export function copiedCard(): CardClip | null {
 /** What a copy puts on the system clipboard as plain text. */
 function clipText(c: Clip): string {
   if (c.kind === 'card') return cardText(c.card);
+  if (c.kind === 'screens') return screensText(c.screens);
   if (c.kind === 'cards') return c.cards.map((b) => cardText(b.clip)).join('\n');
   const lines: string[] = [];
   for (const step of c.steps) {
@@ -56,7 +61,8 @@ function clipText(c: Clip): string {
 type Group =
   | { doc: 'map'; kind: 'act'; keys: string[] }
   | { doc: 'map'; kind: 'step' | 'phase'; ids: Id[] }
-  | { doc: 'flow'; kind: 'node'; ids: Id[] };
+  | { doc: 'flow'; kind: 'node'; ids: Id[] }
+  | { doc: 'sitemap'; kind: 'screen'; ids: Id[] };
 
 function selectedGroup(): Group | null {
   const s = useStore.getState();
@@ -75,6 +81,11 @@ function selectedGroup(): Group | null {
       return found.length ? { doc: 'map', kind, keys: found } : null;
     }
   }
+  const sitemap = activeSitemap(s);
+  if (docKind === 'sitemap' && sitemap && kind === 'screen') {
+    const found = ids.filter((id) => findScreen(sitemap, id));
+    return found.length ? { doc: 'sitemap', kind, ids: found } : null;
+  }
   const flow = activeFlow(s);
   if (docKind === 'flow' && flow && kind === 'node' && keys.length > 1) {
     const found = ids.filter((id) => findNode(flow, id));
@@ -85,6 +96,11 @@ function selectedGroup(): Group | null {
 
 function groupClip(g: Group): Clip | null {
   const s = useStore.getState();
+  if (g.doc === 'sitemap') {
+    const sitemap = activeSitemap(s);
+    const screens = sitemap ? copyScreens(sitemap, g.ids) : [];
+    return screens.length ? { kind: 'screens', screens } : null;
+  }
   if (g.doc === 'flow') {
     const flow = activeFlow(s);
     return flow ? blockFromFlow(flow, g.ids) : null;
@@ -125,7 +141,7 @@ function selectedCard(): Source | null {
 
 const editable = (el: Element | null) => el?.closest<HTMLElement>('input, textarea, select, [contenteditable]') ?? null;
 /** A card's own text (or a step's or phase's name), where these shortcuts work alongside typing. */
-const isCardText = (el: HTMLElement) => el.matches('.card > textarea, .flow-text, .flow-pill-text, .step textarea, .phase textarea');
+const isCardText = (el: HTMLElement) => el.matches('.card > textarea, .flow-text, .flow-pill-text, .step textarea, .phase textarea, .sitemap-name');
 
 function hasTextSelection(el: HTMLElement | null): boolean {
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
@@ -287,8 +303,38 @@ function anchorOf(target: Target): MapAnchor | null {
   return { personaId, slotId, fill: true, blankKey: target.key };
 }
 
+/** Where pasted boxes go in the sitemap shown: after the selected box (null: at the end of the top level). */
+function screensTarget(): { at: Id | null } | null {
+  const s = useStore.getState();
+  if (s.presentStep !== null || !s.activeId || findDoc(s.project, s.docId)?.kind !== 'sitemap') return null;
+  const sitemap = activeSitemap(s);
+  if (!sitemap) return null;
+  const id = s.sel?.startsWith('screen:') ? s.sel.slice('screen:'.length) : null;
+  return { at: id && findScreen(sitemap, id) ? id : null };
+}
+
+/** Puts copied boxes in the sitemap shown, as one undo step, and selects them. */
+function placeScreens(c: ScreensClip, at: Id | null) {
+  const s = useStore.getState();
+  const personas = new Set(projectPersonas(s.project).map((p) => p.persona.id));
+  const docs = new Set(s.project.docs.map((d) => d.id));
+  let made: Id[] = [];
+  s.applySitemap((m) => {
+    const r = pasteScreens(m, c.screens, at, { persona: (id) => personas.has(id), doc: (id) => docs.has(id) });
+    made = r.ids;
+    return r.sitemap;
+  });
+  selectPasted(made.map((id) => `screen:${id}`));
+}
+
 /** Pastes `c` where the selection says; returns false when there is nowhere to put it. */
 function pasteClip(c: Clip): boolean {
+  if (c.kind === 'screens') {
+    const target = screensTarget();
+    if (!target) return false;
+    placeScreens(c, target.at);
+    return true;
+  }
   if (c.kind === 'columns') {
     const at = columnsTarget(c);
     if (at === null) return false;
@@ -313,11 +359,22 @@ function pasteClip(c: Clip): boolean {
 
 /** Whether a paste of `c` has somewhere to go. */
 function canPaste(c: Clip): boolean {
+  if (c.kind === 'screens') return screensTarget() !== null;
   return c.kind === 'columns' ? columnsTarget(c) !== null : pasteTarget() !== null;
 }
 
 /** A copy of the selected group right after it; returns false when nothing is selected. */
 function duplicateGroup(g: Group): boolean {
+  if (g.doc === 'sitemap') {
+    let made: Id[] = [];
+    useStore.getState().applySitemap((m) => {
+      const r = duplicateScreens(m, g.ids);
+      made = r.ids;
+      return r.sitemap;
+    });
+    selectPasted(made.map((id) => `screen:${id}`));
+    return made.length > 0;
+  }
   const c = groupClip(g);
   if (!c) return false;
   const s = useStore.getState();
@@ -354,7 +411,8 @@ function removeGroup(): boolean {
   const s = useStore.getState();
   if (selectedKeys(s).length < 2) return false;
   const g = selectedGroup();
-  if (!g) return false;
+  // A sitemap's boxes go with their own Delete key.
+  if (!g || g.doc === 'sitemap') return false;
   if (g.doc === 'flow') {
     s.applyFlow((flow) => g.ids.reduce((f, id) => removeNode(f, id), flow));
   } else if (g.kind === 'act') {
@@ -444,7 +502,7 @@ export function pasteCard(data?: DataTransfer | null): boolean {
     } catch {
       carried = null;
     }
-    if (carried && (carried.kind === 'card' || carried.kind === 'cards' || carried.kind === 'columns')) c = carried;
+    if (carried && (carried.kind === 'card' || carried.kind === 'cards' || carried.kind === 'columns' || carried.kind === 'screens')) c = carried;
     // Something else was copied since the card: paste it as text.
     else if (!holdsCopiedCard(data)) return false;
   }

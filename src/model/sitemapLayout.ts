@@ -33,6 +33,8 @@ export interface Segment {
   y: number;
   w: number;
   h: number;
+  /** The screen whose children it joins. */
+  owner: Id;
 }
 
 /**
@@ -109,11 +111,12 @@ export function layoutTree(roots: Screen[], folded: (id: Id) => boolean, heights
       const bottom = levels[depth].top + levels[depth].height;
       const childTop = levels[depth + 1].top;
       const mid = bottom + LEVEL_GAP / 2;
-      segments.push({ x: centre, y: bottom, w: 0, h: mid - bottom });
+      const owner = s.id;
+      segments.push({ x: centre, y: bottom, w: 0, h: mid - bottom, owner });
       const left = Math.min(centre, centres[0]);
       const right = Math.max(centre, centres[centres.length - 1]);
-      if (right - left > 0.5) segments.push({ x: left, y: mid, w: right - left, h: 0 });
-      for (const c of centres) segments.push({ x: c, y: mid, w: 0, h: childTop - mid });
+      if (right - left > 0.5) segments.push({ x: left, y: mid, w: right - left, h: 0, owner });
+      for (const c of centres) segments.push({ x: c, y: mid, w: 0, h: childTop - mid, owner });
     }
     cards.push({ id: s.id, depth, x: centre - CARD_W / 2, y: levels[depth].top, w: CARD_W, h: levels[depth].height });
     return centre;

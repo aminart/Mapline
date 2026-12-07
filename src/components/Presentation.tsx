@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect } from 'react';
-import { activeFlow, activeMap, useMap, useStore, useT } from '../store';
+import { activeFlow, activeMap, activeSitemap, useMap, useStore, useT } from '../store';
+import { branchIds, findScreen, presentParts } from '../model/sitemap';
 import { flowColumns, flowStepName } from '../model/flow';
 import { normalizePhases, phaseIndexOf } from '../model/ops';
 import { findDoc } from '../model/project';
@@ -86,11 +87,18 @@ export function stopPresentation() {
   setFullscreen(false);
 }
 
-/** The last position in a document: a map's last step, a flow's last column; -1 (the whole page) for a sheet. */
+/**
+ * The last position in a document: a map's last step, a flow's last column,
+ * a sitemap's last branch (or its global screens); -1 (the whole page) for a sheet.
+ */
 function lastStep(project: Project, docId: string): number {
   const doc = findDoc(project, docId);
   if (doc?.kind === 'mission-map') return doc.map.steps.length - 1;
   if (doc?.kind === 'flow') return flowColumns(doc.flow).length - 1;
+  if (doc?.kind === 'sitemap') {
+    const folded = useStore.getState().folded;
+    return presentParts(doc.sitemap, (id) => !!folded[id]).length - 1;
+  }
   return -1;
 }
 
@@ -154,6 +162,51 @@ function flowZoom(): number {
   return Math.max(0.8, Math.min(1.6, (canvas.clientHeight - 160) / flow.offsetHeight, (canvas.clientWidth - 64) / 640));
 }
 
+/**
+ * A sitemap's branch (or its global screens): as large as fits the window,
+ * up to a bit larger than life, centred.
+ */
+function showSitemapPart(step: number) {
+  const s = useStore.getState();
+  const sitemap = activeSitemap(s);
+  const board = boardRef.current;
+  const canvas = board?.closest('.canvas');
+  if (!sitemap || !board || !(canvas instanceof HTMLElement)) return;
+  const part = presentParts(sitemap, (id) => !!s.folded[id])[step];
+  if (!part) return;
+  const els: Element[] =
+    part.kind === 'globals'
+      ? Array.from(board.querySelectorAll('.sitemap-globals'))
+      : Array.from(branchIds(sitemap, part.id)).flatMap((id) => Array.from(board.querySelectorAll(`.sitemap-tree [data-screen="${CSS.escape(id)}"]`)));
+  const box = boxOf(els);
+  if (!box) return;
+  // Measured at the zoom shown: back to layout pixels, with room for the badges hanging under the cards.
+  const z0 = s.zoom || 1;
+  const w = box.width / z0 + 48;
+  const h = box.height / z0 + 48;
+  s.setZoom(Math.max(0.3, Math.min(1.6, (canvas.clientWidth - 64) / w, (canvas.clientHeight - 160) / h)));
+  requestAnimationFrame(() => {
+    const now = boxOf(els);
+    if (!now) return;
+    const frame = canvas.getBoundingClientRect();
+    canvas.scrollBy({
+      left: now.left + now.width / 2 - (frame.left + canvas.clientWidth / 2),
+      top: now.top + now.height / 2 - (frame.top + (canvas.clientHeight - 100) / 2),
+      behavior: 'smooth',
+    });
+  });
+}
+
+function boxOf(els: Element[]): DOMRect | null {
+  const rects = els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+  if (!rects.length) return null;
+  const left = Math.min(...rects.map((r) => r.left));
+  const top = Math.min(...rects.map((r) => r.top));
+  const right = Math.max(...rects.map((r) => r.right));
+  const bottom = Math.max(...rects.map((r) => r.bottom));
+  return new DOMRect(left, top, right - left, bottom - top);
+}
+
 /** Bottom bar and board focus while presenting. */
 export function PresentationBar() {
   const t = useT();
@@ -167,6 +220,10 @@ export function PresentationBar() {
   const flow = useStore((s) => activeFlow(s));
   const isFlow = findDoc(project, docId)?.kind === 'flow';
   const columns = isFlow && flow ? flowColumns(flow) : [];
+  const sitemap = useStore((s) => activeSitemap(s));
+  const folded = useStore((s) => s.folded);
+  const isSitemap = findDoc(project, docId)?.kind === 'sitemap';
+  const parts = isSitemap && sitemap ? presentParts(sitemap, (id) => !!folded[id]) : [];
 
   // A whole document fits the window; a map's step is shown with the map's whole
   // height, centred; a flow's column larger, centred, the cards after it still hidden.
@@ -178,6 +235,10 @@ export function PresentationBar() {
         setZoom(fitZoom());
         boardRef.current?.closest('.canvas')?.scrollTo({ left: 0, top: 0 });
       });
+      return;
+    }
+    if (isSitemap) {
+      requestAnimationFrame(() => showSitemapPart(step));
       return;
     }
     if (isFlow) {
@@ -221,7 +282,9 @@ export function PresentationBar() {
         <ChevronLeft size={18} />
       </button>
       <div className="present-title" aria-live="polite">
-        {isFlow && step >= 0 ? (
+        {isSitemap && step >= 0 && parts[step] ? (
+          <SitemapPartTitle label={label} several={project.docs.length > 1} step={step} />
+        ) : isFlow && step >= 0 ? (
           <>
             <span className="present-kicker">
               {project.docs.length > 1 ? `${label} · ` : ''}
@@ -240,7 +303,7 @@ export function PresentationBar() {
           </>
         ) : (
           <>
-            <span className="present-kicker">{isMap || (isFlow && columns.length > 0) ? `${where} · ${t('present.overview')}` : where}</span>
+            <span className="present-kicker">{isMap || (isFlow && columns.length > 0) || parts.length > 0 ? `${where} · ${t('present.overview')}` : where}</span>
             <span className="present-name">{project.title || t('app.untitled')}</span>
           </>
         )}
@@ -258,6 +321,37 @@ export function PresentationBar() {
         <CloseIcon size={14} />
       </button>
     </div>
+  );
+}
+
+/** What the bar says on a sitemap's branch or its global screens. */
+function SitemapPartTitle({ label, several, step }: { label: string; several: boolean; step: number }) {
+  const t = useT();
+  const sitemap = useStore((s) => activeSitemap(s));
+  const folded = useStore((s) => s.folded);
+  if (!sitemap) return null;
+  const parts = presentParts(sitemap, (id) => !!folded[id]);
+  const part = parts[step];
+  const branches = parts.filter((p) => p.kind === 'branch').length;
+  const prefix = several ? `${label} · ` : '';
+  if (!part) return null;
+  if (part.kind === 'globals') {
+    return (
+      <>
+        <span className="present-kicker">{label}</span>
+        <span className="present-name">{t('sitemap.present.globals')}</span>
+      </>
+    );
+  }
+  const screen = findScreen(sitemap, part.id)?.screen;
+  return (
+    <>
+      <span className="present-kicker">
+        {prefix}
+        {t('sitemap.present.branch', { n: step + 1, total: branches })}
+      </span>
+      <span className="present-name">{screen?.name || t('sitemap.untitled')}</span>
+    </>
   );
 }
 

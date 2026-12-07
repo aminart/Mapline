@@ -345,6 +345,12 @@ export interface Screen {
   links?: ScreenLink[];
   /** Its modals and messages, counted apart. */
   extras?: ScreenExtra[];
+  /** A modal drawn as a box of the tree (it can open screens of its own); unset: a screen. */
+  kind?: 'modal';
+  /** What the screen should show: its expected content. */
+  note?: string;
+  /** Other screens it can also be reached from: a second path, drawn dashed. */
+  also?: Id[];
 }
 
 /** The screens of a product, by level of navigation. */

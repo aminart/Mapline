@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { activeSitemap, useStore, useT } from '../store';
+import { activeSitemap, isSelected, selectedKeys, useStore, useT } from '../store';
 import { isSingular } from '../i18n';
 import * as sm from '../model/sitemap';
 import { CARD_W, layoutTree, type Branch, type CardBox } from '../model/sitemapLayout';
@@ -50,6 +50,7 @@ export function screenMatches(project: Project, sitemap: Sitemap, screen: Screen
   if (filter === 'map') return links.some((l) => l.kind === 'step');
   if (filter === 'none') return links.length === 0;
   if (filter === 'extras') return (screen.extras?.length ?? 0) > 0;
+  if (filter === 'modal') return sm.isModal(screen);
   if (filter.startsWith('persona:')) return sm.screenPersonas(sitemap, screen.id).ids.includes(filter.slice('persona:'.length));
   return true;
 }
@@ -58,16 +59,19 @@ export function screenMatches(project: Project, sitemap: Sitemap, screen: Screen
 export function SitemapView() {
   const zoom = useStore((s) => s.zoom);
   const sitemap = useStore((s) => activeSitemap(s));
-  const view = useStore((s) => s.sitemapView);
+  const presenting = useStore((s) => s.presentStep !== null);
+  // Presenting shows the tree, branch by branch.
+  const view = useStore((s) => (s.presentStep !== null ? 'tree' : s.sitemapView));
+  const focus = usePresentFocus(sitemap);
   useDeleteKey();
   if (!sitemap) return null;
   return (
     <div className="board-zoom" style={{ zoom } as CSSProperties}>
-      <div className="sitemap-doc" ref={boardRef}>
+      <div className={cls('sitemap-doc', presenting && 'is-presenting', focus && 'has-focus', focus === 'globals' && 'focus-globals')} ref={boardRef}>
         <SitemapSummary sitemap={sitemap} />
         {view === 'tree' ? (
           <>
-            <SitemapTree sitemap={sitemap} />
+            <SitemapTree sitemap={sitemap} focus={focus instanceof Set ? focus : null} />
             <GlobalScreens sitemap={sitemap} />
           </>
         ) : (
@@ -78,7 +82,20 @@ export function SitemapView() {
   );
 }
 
-/** Delete or Backspace removes the selected screen, outside a text being typed. */
+/**
+ * While presenting a sitemap, what stands out: the screens of the branch
+ * shown, or the global screens; null on the overview.
+ */
+function usePresentFocus(sitemap: Sitemap | undefined): Set<Id> | 'globals' | null {
+  const step = useStore((s) => s.presentStep);
+  const folded = useStore((s) => s.folded);
+  if (!sitemap || step === null || step < 0) return null;
+  const part = sm.presentParts(sitemap, (id) => !!folded[id])[step];
+  if (!part) return null;
+  return part.kind === 'globals' ? 'globals' : sm.branchIds(sitemap, part.id);
+}
+
+/** Delete or Backspace removes the selected screens, outside a text being typed. */
 function useDeleteKey() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -87,7 +104,8 @@ function useDeleteKey() {
       if (!s.sel?.startsWith('screen:') || s.presentStep !== null) return;
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return;
       e.preventDefault();
-      s.applySitemap((m) => sm.removeScreen(m, s.sel!.slice('screen:'.length)));
+      const ids = selectedKeys(s).filter((k) => k.startsWith('screen:')).map((k) => k.slice('screen:'.length));
+      s.applySitemap((m) => sm.removeScreens(m, ids));
       s.select(null);
     };
     window.addEventListener('keydown', onKey);
@@ -136,7 +154,7 @@ export function SitemapSummary({ sitemap }: { sitemap: Sitemap }) {
 }
 
 /** The tree: one row per level, the level's count on the left, connectors between the cards. */
-function SitemapTree({ sitemap }: { sitemap: Sitemap }) {
+function SitemapTree({ sitemap, focus }: { sitemap: Sitemap; focus: Set<Id> | null }) {
   const t = useT();
   const folded = useStore((s) => s.folded);
   const applySitemap = useStore((s) => s.applySitemap);
@@ -181,14 +199,73 @@ function SitemapTree({ sitemap }: { sitemap: Sitemap }) {
         })}
       </div>
       {layout.segments.map((g, i) => (
-        <div key={i} className={cls('sitemap-line', g.w === 0 ? 'is-v' : 'is-h')} style={{ left: RAIL_W + g.x, top: g.y, width: g.w, height: g.h }} />
+        <div key={i} className={cls('sitemap-line', g.w === 0 ? 'is-v' : 'is-h', focus && !focus.has(g.owner) && 'is-out')} style={{ left: RAIL_W + g.x, top: g.y, width: g.w, height: g.h }} />
       ))}
+      <AlsoLines sitemap={sitemap} cards={layout.cards} focus={focus} width={RAIL_W + layout.width + 24} height={layout.height + 24} />
       {layout.cards.map((box) => {
         const screen = byId.get(box.id);
-        return screen ? <ScreenCard key={box.id} sitemap={sitemap} screen={screen} box={box} onMeasure={onMeasure} /> : null;
+        return screen ? <ScreenCard key={box.id} sitemap={sitemap} screen={screen} box={box} onMeasure={onMeasure} out={!!focus && !focus.has(box.id)} /> : null;
       })}
     </div>
   );
+}
+
+/**
+ * The second ways to a screen, dashed, from the other screen it can be
+ * reached from. Only between screens of the tree that are shown.
+ */
+function AlsoLines(props: { sitemap: Sitemap; cards: CardBox[]; focus: Set<Id> | null; width: number; height: number }) {
+  const { sitemap, cards, focus, width, height } = props;
+  const boxes = new Map(cards.map((c) => [c.id, c]));
+  const lines = cards.flatMap((to) => sm.alsoFrom(sitemap, to.id).flatMap((from) => {
+    const a = boxes.get(from.id);
+    return a ? [{ key: `${from.id}>${to.id}`, d: alsoPath(a, to), out: !!focus && !(focus.has(from.id) && focus.has(to.id)) }] : [];
+  }));
+  if (!lines.length) return null;
+  return (
+    <svg className="sitemap-also-lines" width={width} height={height} aria-hidden="true">
+      <defs>
+        <marker id="sitemap-also-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+          <path className="sitemap-also-tip" d="M0 0 L10 5 L0 10 z" fill={ALSO_COLOR} />
+        </marker>
+      </defs>
+      {lines.map((l) => (
+        // Drawn by attributes too: the export's picture of the page keeps them, not the style sheet's.
+        <path key={l.key} className={cls('sitemap-also-line', l.out && 'is-out')} d={l.d} fill="none" stroke={ALSO_COLOR} strokeWidth={1.5} strokeDasharray="5 4" strokeLinecap="round" markerEnd="url(#sitemap-also-head)" />
+      ))}
+    </svg>
+  );
+}
+
+/** The accent of the light theme, which exports use. */
+const ALSO_COLOR = '#0f1d96';
+
+/** Off the centre of a card, so as not to run along the tree's own connector. */
+const ALSO_SHIFT = 30;
+
+/**
+ * A curve from card `a` to card `b`: from below a card above, from above a
+ * card below, and under both, looping, on the same level.
+ */
+export function alsoPath(a: CardBox, b: CardBox): string {
+  const ax = RAIL_W + a.x + a.w / 2 + ALSO_SHIFT;
+  const bx = RAIL_W + b.x + b.w / 2 + ALSO_SHIFT;
+  if (a.y + a.h <= b.y) {
+    const y0 = a.y + a.h;
+    const y1 = b.y - 1;
+    const k = (y1 - y0) / 2;
+    return `M${ax} ${y0} C${ax} ${y0 + k} ${bx} ${y1 - k} ${bx} ${y1}`;
+  }
+  if (b.y + b.h <= a.y) {
+    const y0 = a.y;
+    const y1 = b.y + b.h + 1;
+    const k = (y0 - y1) / 2;
+    return `M${ax} ${y0} C${ax} ${y0 - k} ${bx} ${y1 + k} ${bx} ${y1}`;
+  }
+  const y0 = a.y + a.h;
+  const y1 = b.y + b.h + 1;
+  const low = Math.max(y0, y1) + 34;
+  return `M${ax} ${y0} C${ax} ${low} ${bx} ${low} ${bx} ${y1}`;
 }
 
 /** The global screens: reached from every screen, without children. */
@@ -215,12 +292,12 @@ function GlobalScreens({ sitemap }: { sitemap: Sitemap }) {
 type DropWhere = 'before' | 'after' | 'inside';
 
 /** A screen: its name, written in place, its links and personas, its modals and messages. */
-function ScreenCard(props: { sitemap: Sitemap; screen: Screen; box?: CardBox; onMeasure?: (id: Id, h: number) => void }) {
-  const { sitemap, screen, box, onMeasure } = props;
+function ScreenCard(props: { sitemap: Sitemap; screen: Screen; box?: CardBox; onMeasure?: (id: Id, h: number) => void; out?: boolean }) {
+  const { sitemap, screen, box, onMeasure, out } = props;
   const t = useT();
   const key = `screen:${screen.id}`;
   const project = useStore((s) => s.project);
-  const selected = useStore((s) => s.sel === key);
+  const selected = useStore((s) => isSelected(s, key));
   const select = useStore((s) => s.select);
   const applySitemap = useStore((s) => s.applySitemap);
   const filter = useStore((s) => s.sitemapFilter);
@@ -264,14 +341,18 @@ function ScreenCard(props: { sitemap: Sitemap; screen: Screen; box?: CardBox; on
   const dimmed = !screenMatches(project, sitemap, screen, filter);
   const hidden = folded ? sm.countBelow(screen) : 0;
   const showWhere = drop.over && where;
+  const also = sm.alsoFrom(sitemap, screen.id);
+  const modal = sm.isModal(screen);
   return (
     <div
       ref={ref}
-      className={cls('box sitemap-card', `is-${screen.status}`, selected && 'is-selected', dimmed && 'is-dimmed', showWhere && `drop-${where}`, global && 'is-global')}
+      className={cls('box sitemap-card', `is-${screen.status}`, modal && 'is-modal', selected && 'is-selected', dimmed && 'is-dimmed', out && 'is-out', showWhere && `drop-${where}`, global && 'is-global')}
       style={box ? { left: RAIL_W + box.x, top: box.y, width: box.w, height: box.h } : { width: CARD_W }}
       data-screen={screen.id}
       {...drop.props}
       onClick={(e) => {
+        // A click with Shift, Cmd or Ctrl picks the box among others: see multiSelect.
+        if (e.shiftKey || e.metaKey || e.ctrlKey) return;
         if (e.target === e.currentTarget || e.target === content.current) field.current?.focus();
       }}
     >
@@ -295,10 +376,25 @@ function ScreenCard(props: { sitemap: Sitemap; screen: Screen; box?: CardBox; on
             }
           }}
         />
+        {screen.note && (
+          <p className="sitemap-note" title={screen.note}>
+            {screen.note}
+          </p>
+        )}
         <div className="sitemap-meta">
+          {modal && (
+            <span className="sitemap-kind-tag" title={t('sitemap.kind.modalHint')}>
+              <span className="sitemap-xmodal" /> {t('sitemap.kind.modal')}
+            </span>
+          )}
           <span className={cls('sitemap-status', `is-${screen.status}`)}>{t(`sitemap.status.${screen.status}`)}</span>
           {flows > 0 && <span className="sitemap-count">Flow {flows}</span>}
           {maps > 0 && <span className="sitemap-count">Map {maps}</span>}
+          {also.length > 0 && (
+            <span className="sitemap-also" title={t('sitemap.also.from', { names: also.map((a) => a.name || t('sitemap.untitled')).join(', ') })}>
+              ⤴ {also.length}
+            </span>
+          )}
           <ScreenAvatars sitemap={sitemap} id={screen.id} />
         </div>
       </div>
@@ -389,6 +485,7 @@ function SitemapList({ sitemap }: { sitemap: Sitemap }) {
           <th>{t('sitemap.col.status')}</th>
           <th>{t('sitemap.col.personas')}</th>
           <th>{t('sitemap.col.links')}</th>
+          <th>{t('sitemap.col.note')}</th>
         </tr>
       </thead>
       <tbody>
@@ -401,8 +498,9 @@ function SitemapList({ sitemap }: { sitemap: Sitemap }) {
             .map((l) => resolveScreenLink(project, l))
             .filter((r) => r !== null)
             .map((r) => r.label);
+          const also = sm.alsoFrom(sitemap, screen.id).map((a) => t('sitemap.also.short', { name: a.name || t('sitemap.untitled') }));
           const main = (
-            <tr key={screen.id} className={cls(sel === key && 'is-selected', dimmed && 'is-dimmed', global && 'is-global-row')} onClick={() => select(key)}>
+            <tr key={screen.id} className={cls(sel === key && 'is-selected', dimmed && 'is-dimmed', global && 'is-global-row', sm.isModal(screen) && 'is-modal-row')} onClick={() => select(key)}>
               <td>
                 <span className="sitemap-list-name" style={indent}>
                   {!global && screen.children.length > 0 ? (
@@ -420,6 +518,11 @@ function SitemapList({ sitemap }: { sitemap: Sitemap }) {
                   ) : (
                     <span className="sitemap-twisty-gap" />
                   )}
+                  {sm.isModal(screen) && (
+                    <span title={t('sitemap.kind.modal')}>
+                      <ExtraMark kind="modal" />
+                    </span>
+                  )}
                   <ListName
                     screenKey={key}
                     value={screen.name}
@@ -435,7 +538,8 @@ function SitemapList({ sitemap }: { sitemap: Sitemap }) {
               <td>
                 <ScreenAvatars sitemap={sitemap} id={screen.id} />
               </td>
-              <td className="sitemap-list-muted">{links.join(', ') || '–'}</td>
+              <td className="sitemap-list-muted">{[...links, ...also].join(', ') || '–'}</td>
+              <td className="sitemap-list-note">{screen.note || ''}</td>
             </tr>
           );
           const extras = (screen.extras ?? []).map((x) => (
@@ -446,7 +550,7 @@ function SitemapList({ sitemap }: { sitemap: Sitemap }) {
                   <span>{x.name || t(`sitemap.extra.${x.kind}`)}</span>
                 </span>
               </td>
-              <td className="sitemap-list-muted" colSpan={4}>
+              <td className="sitemap-list-muted" colSpan={5}>
                 {t('sitemap.extraOf', { kind: t(`sitemap.extra.${x.kind}`), screen: screen.name || t('sitemap.untitled') })}
               </td>
             </tr>

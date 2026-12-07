@@ -9,7 +9,7 @@ import { boardRef } from './components/Board';
 import { layoutOffset, measureLayout, nextFrame, renderBoardCanvas, withExportLayout, type BoardLayout, type RenderOptions } from './lib/exportImage';
 import { boardShapes, sliceShapes, type Shape } from './lib/boardShapes';
 import { crop, pdfDocument, planPhasePages, sitemapPdfDocument, type BranchArea, type PdfLayout, type SitemapPdfLayout } from './lib/exportPdf';
-import { sitemapStats } from './model/sitemap';
+import { branchIds, findScreen, presentParts, sitemapStats } from './model/sitemap';
 import { pptxDocument, type Slide } from './lib/exportPptx';
 import { copyPng, jpegBlob, pngBlob, type ExportFormat } from './lib/exportFormats';
 import { buildCsv } from './lib/exportCsv';
@@ -24,7 +24,7 @@ import { makeTarget } from './model/states';
 import { collectNotes, normalizePhases, phaseIndexOf } from './model/ops';
 import { flowColumns, flowStepName } from './model/flow';
 import { flowsDetailing } from './model/links';
-import { boundsOf, captureForHtml, presentationHtml, type HtmlDoc } from './lib/exportHtml';
+import { boundsOf, captureForHtml, captureSitemapForHtml, presentationHtml, type HtmlDoc } from './lib/exportHtml';
 
 function report(err: unknown) {
   if (err instanceof ProjectFileError) window.alert(t(err.reason === 'newer' ? 'file.newer' : 'file.invalid'));
@@ -563,8 +563,50 @@ async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
           }
         }
         docs.push(base);
+      } else if (doc.kind === 'sitemap') {
+        // Branch by branch, as when presenting: on the tree, whatever the view shown.
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        const viewBefore = useStore.getState().sitemapView;
+        if (viewBefore !== 'tree') {
+          useStore.getState().setSitemapView('tree');
+          await nextFrame();
+          await nextFrame();
+        }
+        try {
+          const folded = useStore.getState().folded;
+          const parts = presentParts(doc.sitemap, (id) => !!folded[id]);
+          const c = await captureSitemapForHtml(
+            boardRef.current ?? board,
+            render,
+            parts.map((p) => (p.kind === 'globals' ? { kind: 'globals' as const } : { kind: 'branch' as const, ids: [...branchIds(doc.sitemap, p.id)] })),
+          );
+          const branches = parts.filter((p) => p.kind === 'branch').length;
+          docs.push({
+            kind: 'sitemap',
+            width: c.width,
+            height: c.height,
+            image: c.image,
+            base: parts.length ? c.base : undefined,
+            layer: { x: 0, y: 0 },
+            arrows: [],
+            labels: [],
+            overview: { kicker: parts.length ? `${where} · ${t('present.overview')}` : where, name: projectTitle },
+            steps: parts.map((p, i) => ({
+              id: p.kind === 'globals' ? 'globals' : p.id,
+              kicker: p.kind === 'globals' ? label : `${prefix}${t('sitemap.present.branch', { n: i + 1, total: branches })}`,
+              name: p.kind === 'globals' ? t('sitemap.present.globals') : findScreen(doc.sitemap, p.id)?.screen.name || t('sitemap.untitled'),
+              rects: [c.parts[i]],
+              box: c.parts[i],
+              flows: [],
+            })),
+            flowBox: [0, 0, c.width, c.height],
+            columns: [],
+          });
+        } finally {
+          if (viewBefore !== 'tree') useStore.getState().setSitemapView(viewBefore);
+        }
       } else {
-        // Sheets, sitemaps and persona links: one page each, as when presenting.
+        // Sheets and persona links: one page each, as when presenting.
         const { canvas, layout } = await renderForExport(render);
         docs.push({ kind: 'page', width: layout.width, height: layout.height, image: canvas.toDataURL('image/png'), layer: { x: 0, y: 0 }, arrows: [], labels: [], overview: { kicker: where, name: projectTitle }, steps: [], flowBox: [0, 0, layout.width, layout.height], columns: [] });
       }
