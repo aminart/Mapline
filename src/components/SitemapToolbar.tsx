@@ -7,7 +7,7 @@ import * as sm from '../model/sitemap';
 import { knownAs, presentPersonas, sitemapPersonas } from '../model/sitemapPersonas';
 import type { Id, Project, Screen, ScreenLink, ScreenStatus, Sitemap } from '../model/types';
 import { docLabel } from '../actions';
-import { ExtraMark, PersonaDot, liveLinks, resolveScreenLink } from './SitemapView';
+import { ExtraMark, PersonaDot, liveLinks, resolveScreenLink, screenMatches } from './SitemapView';
 import { IconButton, ToolMenu } from './ToolControls';
 import { AddChildIcon, AddSiblingIcon, CloseIcon, CollapseIcon, ExpandIcon, FilterIcon, GlobeIcon, LinkIcon, ListIcon, NoteIcon, PersonIcon, SitemapIcon, TrashIcon } from './Icons';
 import { cls } from './cls';
@@ -73,7 +73,7 @@ export function SitemapToolbar() {
       </IconButton>
       <div className="divider" />
       <AsMenu sitemap={sitemap} />
-      <FilterMenu />
+      <FilterMenu sitemap={sitemap} />
       {/* With no screen selected: the screen's own tools need the room. The panel has its own close button. */}
       {!place && picked < 2 && <DraftButton sitemap={sitemap} />}
       <div className="divider" />
@@ -82,46 +82,95 @@ export function SitemapToolbar() {
   );
 }
 
-/** The filter: screens not matching it are dimmed. */
-function FilterMenu() {
+/**
+ * The filter: a search on the screens' names and expected content, and one
+ * criterion picked among a few chips. Screens not matching both are dimmed.
+ */
+function FilterMenu({ sitemap }: { sitemap: Sitemap }) {
   const t = useT();
+  const project = useStore((s) => s.project);
   const filter = useStore((s) => s.sitemapFilter);
   const setFilter = useStore((s) => s.setSitemapFilter);
+  const search = useStore((s) => s.sitemapSearch);
+  const setSearch = useStore((s) => s.setSitemapSearch);
   // Personas have their own menu: « Voir comme ».
-  const options: { key: string; label: string }[] = (['all', 'new', 'redo', 'existing', 'flow', 'map', 'none', 'extras', 'modal'] as const).map((k) => ({ key: k, label: t(`sitemap.filter.${k}`) }));
-  const current = options.find((o) => o.key === filter) ?? options[0];
+  const groups = [
+    { key: 'status', chips: ['new', 'redo', 'existing'] },
+    { key: 'links', chips: ['flow', 'map', 'none'] },
+    { key: 'boxes', chips: ['modal', 'extras'] },
+  ] as const;
+  const active = filter !== 'all' || !!search.trim();
+  const screens = sm.allScreens(sitemap).map((p) => p.screen);
+  const found = screens.filter((s) => screenMatches(project, sitemap, s, filter, search)).length;
+  const faceText = search.trim() ? t('sitemap.filter.search.face', { q: search.trim() }) : filter !== 'all' ? t(`sitemap.filter.${filter}` as `sitemap.filter.${(typeof FILTERS)[number]}`) : t('sitemap.filter');
   return (
     <ToolMenu
       label={t('sitemap.filter')}
-      title={`${t('sitemap.filter')} : ${current.label}`}
-      className={cls('sitemap-filter-menu', filter !== 'all' && 'is-filtering')}
+      title={active ? `${t('sitemap.filter')} : ${faceText}` : t('sitemap.filter')}
+      className={cls('sitemap-filter-menu', active && 'is-filtering')}
       face={
         <>
           <FilterIcon />
-          <span className="tool-pill-text">{filter === 'all' ? t('sitemap.filter') : current.label}</span>
+          <span className="tool-pill-text">{faceText}</span>
         </>
       }
     >
       {(close) => (
-        <div className="menu-list" role="group" aria-label={t('sitemap.filter')}>
-          {options.map((o) => (
-            <button
-              key={o.key}
-              className={cls('menu-item', o.key === filter && 'is-on')}
-              aria-pressed={o.key === filter}
-              onClick={() => {
-                setFilter(o.key);
-                close();
+        <div className="sitemap-menu sitemap-filter-panel" role="group" aria-label={t('sitemap.filter')}>
+          <div className="sitemap-search">
+            <SearchIcon />
+            <input
+              type="search"
+              autoFocus
+              placeholder={t('sitemap.filter.search')}
+              aria-label={t('sitemap.filter.search')}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') close();
               }}
-            >
-              {o.label}
-            </button>
+            />
+          </div>
+          {groups.map((g) => (
+            <div key={g.key} className="sitemap-filter-group">
+              <span className="sitemap-filter-label">{t(`sitemap.filter.${g.key}`)}</span>
+              <div className="sitemap-filter-chips">
+                {g.chips.map((k) => (
+                  <button key={k} className={cls('sitemap-filter-chip', filter === k && 'is-on')} aria-pressed={filter === k} onClick={() => setFilter(filter === k ? 'all' : k)}>
+                    {t(`sitemap.filter.${k}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
+          {active && (
+            <div className="sitemap-filter-foot">
+              <span className="muted-sm">{t('sitemap.filter.found', { n: found, total: screens.length })}</span>
+              <button
+                className="btn btn-sm"
+                onClick={() => {
+                  setFilter('all');
+                  setSearch('');
+                }}
+              >
+                {t('sitemap.filter.clear')}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </ToolMenu>
   );
 }
+
+const FILTERS = ['all', 'new', 'redo', 'existing', 'flow', 'map', 'none', 'extras', 'modal'] as const;
+
+const SearchIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+    <circle cx="7" cy="7" r="4.5" />
+    <path d="M10.4 10.4 14 14" />
+  </svg>
+);
 
 /**
  * « Voir comme » : the sitemap as one persona sees it. What it doesn't reach
@@ -187,7 +236,6 @@ function AsMenu({ sitemap }: { sitemap: Sitemap }) {
               <span className="muted-sm">{t('sitemap.as.hint')}</span>
               <div className="sitemap-as-present">
                 <span className="tool-kind">{t('sitemap.as.present')}</span>
-                <span className="muted-sm">{t('sitemap.as.presentHint')}</span>
                 {personas.map((p) => (
                   <label key={p.id} className="sitemap-as-check">
                     <input type="checkbox" checked={presenting.includes(p.id)} onChange={() => togglePresent(p.id)} />
@@ -277,8 +325,8 @@ function KindMenu({ screen }: { screen: Screen }) {
               }}
             >
               <span className="sitemap-kind-item">
-                <strong>{t(`sitemap.kind.${k}`)}</strong>
-                <span className="muted-sm">{t(`sitemap.kind.${k}Hint`)}</span>
+                {k === 'modal' && <ExtraMark kind="modal" />}
+                {t(`sitemap.kind.${k}`)}
               </span>
             </button>
           ))}

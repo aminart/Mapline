@@ -41,7 +41,13 @@ export function liveLinks(project: Project, screen: Screen): ScreenLink[] {
 }
 
 /** Whether a screen passes the filter of the toolbar. */
-export function screenMatches(project: Project, sitemap: Sitemap, screen: Screen, filter: string): boolean {
+/** Lower case, without accents: « rendez » finds « Rendez-vous », « ecran » finds « Écran ». */
+export const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** The filter and the search: a screen matches when it fits both. */
+export function screenMatches(project: Project, sitemap: Sitemap, screen: Screen, filter: string, search = ''): boolean {
+  const q = fold(search);
+  if (q && !fold(`${screen.name} ${screen.note ?? ''}`).includes(q)) return false;
   if (filter === 'all') return true;
   if (filter === 'new' || filter === 'redo' || filter === 'existing') return screen.status === filter;
   const links = liveLinks(project, screen);
@@ -414,6 +420,7 @@ function ScreenCard(props: { sitemap: Sitemap; shown: Shown; screen: Screen; box
   const select = useStore((s) => s.select);
   const applySitemap = useStore((s) => s.applySitemap);
   const filter = useStore((s) => s.sitemapFilter);
+  const search = useStore((s) => s.sitemapSearch);
   const folded = useStore((s) => !!s.folded[screen.id]);
   const setFolded = useStore((s) => s.setFolded);
   const ref = useRef<HTMLDivElement>(null);
@@ -452,7 +459,7 @@ function ScreenCard(props: { sitemap: Sitemap; shown: Shown; screen: Screen; box
   const flows = links.filter((l) => l.kind === 'node').length;
   const maps = links.filter((l) => l.kind === 'step').length;
   const ghost = shown.ghosts.has(screen.id);
-  const dimmed = !screenMatches(project, sitemap, screen, filter) || (!shown.hide && !sm.seenBy(sitemap, screen.id, shown.as));
+  const dimmed = !screenMatches(project, sitemap, screen, filter, search) || (!shown.hide && !sm.seenBy(sitemap, screen.id, shown.as));
   const note = sm.screenNote(screen, shown.as);
   const hidden = folded ? sm.countBelow(screen) : 0;
   const showWhere = drop.over && where;
@@ -606,6 +613,7 @@ function SitemapList({ sitemap, shown }: { sitemap: Sitemap; shown: Shown }) {
   const sel = useStore((s) => s.sel);
   const select = useStore((s) => s.select);
   const filter = useStore((s) => s.sitemapFilter);
+  const search = useStore((s) => s.sitemapSearch);
   const applySitemap = useStore((s) => s.applySitemap);
   const rows = sm.listRows(sitemap, (id) => !!folded[id]);
   // Seen as everyone: a column for each persona with its own expected content somewhere.
@@ -634,7 +642,7 @@ function SitemapList({ sitemap, shown }: { sitemap: Sitemap; shown: Shown }) {
       <tbody>
         {rows.flatMap(({ screen, depth, global }) => {
           const key = `screen:${screen.id}`;
-          const dimmed = !screenMatches(project, sitemap, screen, filter) || (!shown.hide && !sm.seenBy(sitemap, screen.id, shown.as));
+          const dimmed = !screenMatches(project, sitemap, screen, filter, search) || (!shown.hide && !sm.seenBy(sitemap, screen.id, shown.as));
           const ghost = shown.ghosts.has(screen.id);
           const note = sm.screenNote(screen, shown.as);
           const isFolded = !!folded[screen.id];
