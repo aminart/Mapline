@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { exampleBlueprint, exampleProject } from './fixtures';
 import { ProjectFileError, parse, serialize } from './serialize';
-import { findDoc, firstDocId, missionMapOf, projectFromMap, setProjectTitle, updateMap } from './project';
+import { findDoc, firstDocId, missionMapOf, moveDoc, projectFromMap, setProjectTitle, updateMap } from './project';
 import { createFromTemplate } from './templates';
 import type { MissionMapDoc } from './types';
 import { setStepTitle } from './ops';
@@ -68,5 +68,21 @@ describe('project operations', () => {
     expect(project.title).toBe('Nouvelle map');
     expect(setProjectTitle(project, 'Nouvelle map')).toBe(project);
     expect(setProjectTitle(project, 'Onboarding').title).toBe('Onboarding');
+  });
+
+  it('moves a tab, and the order is kept in the file', () => {
+    const base = projectFromMap('P', exampleBlueprint());
+    const doc = base.docs[0];
+    const project = { ...base, docs: ['a', 'b', 'c', 'd'].map((id) => ({ ...doc, id, name: id })) };
+    const order = (p: typeof project) => p.docs.map((d) => d.id).join('');
+    expect(order(moveDoc(project, 'a', 2))).toBe('bacd');
+    expect(order(moveDoc(project, 'a', 4))).toBe('bcda');
+    expect(order(moveDoc(project, 'd', 0))).toBe('dabc');
+    expect(order(moveDoc(project, 'c', 1))).toBe('acbd');
+    // Before itself or just after itself: nothing moves, no undo step.
+    expect(moveDoc(project, 'b', 1)).toBe(project);
+    expect(moveDoc(project, 'b', 2)).toBe(project);
+    expect(moveDoc(project, 'missing', 0)).toBe(project);
+    expect(order(parse(serialize(moveDoc(project, 'd', 0))))).toBe('dabc');
   });
 });

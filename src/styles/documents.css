@@ -26,6 +26,39 @@
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
 }
+/* Moving a tab: a bar shows where it would land. */
+.doc-tab.drop-before::before,
+.doc-tab.drop-after::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.doc-tab.drop-before::before {
+  left: -3px;
+}
+.doc-tab.drop-after::after {
+  right: -3px;
+}
+.doc-tab-btn {
+  touch-action: none;
+}
+/* The tab under the pointer while it moves (.doc-tab would make it relative). */
+.doc-tab.drag-ghost {
+  position: fixed;
+  border-color: var(--line);
+  border-radius: 8px;
+  opacity: 1;
+  /* Below the pointer, so the bar showing where it lands stays visible. */
+  translate: 10px 22px;
+}
+.doc-tab.drag-ghost .doc-tab-action {
+  display: none;
+}
 .doc-tab.is-active {
   height: 37px;
   margin-bottom: -1px;
