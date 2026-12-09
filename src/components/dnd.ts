@@ -17,7 +17,9 @@ export type Drag =
   /** grabX/grabY: where the block was taken, from its top left corner, in client pixels. */
   | { kind: 'block'; id: string; grabX: number; grabY: number }
   | { kind: 'fnode'; id: string }
-  | { kind: 'screen'; id: string };
+  | { kind: 'screen'; id: string }
+  /** A tab of the project's documents. */
+  | { kind: 'doc'; id: string };
 
 /** Where the pointer was released, in client pixels. */
 export interface DropPoint {
@@ -98,7 +100,8 @@ export function startDrag(e: ReactPointerEvent, drag: Drag, source: HTMLElement 
     ghost.style.transform = `translate(${ev.clientX - offsetX}px, ${ev.clientY - offsetY}px) scale(${scale})`;
     setHovered(targetAt(ev.clientX, ev.clientY, drag.kind));
     hovered?.[1].onHover?.(drag, last);
-    autoScroll(ev.clientX, ev.clientY);
+    // The tabs sit above the board: moving one must not scroll it.
+    if (drag.kind !== 'doc') autoScroll(ev.clientX, ev.clientY);
   };
 
   let last: DropPoint = { x: startX, y: startY };

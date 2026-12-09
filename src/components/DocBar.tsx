@@ -1,15 +1,16 @@
 // Mapline Copyright (C) 2026 Albane Minart
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { useStore, useT } from '../store';
 import { addPersonaLinks, addSitemap, docLabel, removeDocument } from '../actions';
-import { renameDoc } from '../model/project';
+import { moveDoc, renameDoc } from '../model/project';
 import type { ProjectDoc } from '../model/types';
 import { CloseIcon, FlowIcon, MapIcon, PencilIcon, PersonIcon, PersonLinksIcon, PlusIcon, SitemapIcon } from './Icons';
 import { cls } from './cls';
 import { ToolMenu } from './ToolControls';
 import { baselineOf, targetsOf } from '../model/states';
+import { startDrag, useDropTarget, type DropPoint } from './dnd';
 
 /** The documents of the active project, as tabs: its maps, persona sheets and flows. */
 export function DocBar() {
@@ -20,19 +21,50 @@ export function DocBar() {
   const setNewSheet = useStore((s) => s.setNewSheet);
   const setNewFlowOpen = useStore((s) => s.setNewFlowOpen);
   const setNewMapOpen = useStore((s) => s.setNewMapOpen);
+  const applyProject = useStore((s) => s.applyProject);
   const [editing, setEditing] = useState<string | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  // Where a dragged tab would land, shown by a bar beside a tab.
+  const [dropAt, setDropAt] = useState<Insertion | null>(null);
+  const drop = useDropTarget(
+    'doc',
+    (drag, at) => {
+      setDropAt(null);
+      const to = insertionAt(barRef.current, at);
+      if (to) applyProject((p) => moveDoc(p, drag.id, to.to));
+    },
+    (_drag, at) => setDropAt(insertionAt(barRef.current, at)),
+  );
+  const shownDrop = drop.over ? dropAt : null;
+  /** Alt+Shift+← / →: moves the focused tab one place, and keeps the focus on it. */
+  const onTabKey = (e: KeyboardEvent, id: string, index: number) => {
+    if (!e.altKey || !e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    const to = e.key === 'ArrowLeft' ? index - 1 : index + 2;
+    if (to < 0 || to > project.docs.length) return;
+    applyProject((p) => moveDoc(p, id, to));
+    requestAnimationFrame(() => barRef.current?.querySelector<HTMLElement>(`[data-doc="${CSS.escape(id)}"] .doc-tab-btn`)?.focus());
+  };
   // Shown once a lang change re-renders; labels come from the store's language.
   useStore((s) => s.lang);
   const removable = project.docs.length > 1;
   return (
-    <div className="docbar" role="tablist" aria-label={t('doc.label')}>
-      {project.docs.map((doc) => {
+    <div ref={barRef} className={cls('docbar', drop.over && 'is-drop')} role="tablist" aria-label={t('doc.label')} {...drop.props}>
+      {project.docs.map((doc, index) => {
         const label = docLabel(project, doc.id);
         const active = doc.id === docId;
         // A sheet is named after its persona; maps and flows have their own name.
         const renamable = doc.kind !== 'persona';
         return (
-          <div key={doc.id} className={cls('doc-tab', active && 'is-active')}>
+          <div
+            key={doc.id}
+            data-doc={doc.id}
+            className={cls(
+              'doc-tab',
+              active && 'is-active',
+              shownDrop?.mark === index && (shownDrop.after ? 'drop-after' : 'drop-before'),
+            )}
+          >
             {editing === doc.id ? (
               <RenameField doc={doc} done={() => setEditing(null)} />
             ) : (
@@ -40,7 +72,9 @@ export function DocBar() {
                 className="doc-tab-btn"
                 role="tab"
                 aria-selected={active}
-                title={renamable ? t('doc.renameHint') : undefined}
+                title={t(renamable ? 'doc.renameHint' : 'doc.moveHint')}
+                onPointerDown={(e) => project.docs.length > 1 && startDrag(e, { kind: 'doc', id: doc.id }, e.currentTarget.parentElement)}
+                onKeyDown={(e) => onTabKey(e, doc.id, index)}
                 onClick={() => setDoc(doc.id)}
                 onDoubleClick={() => renamable && setEditing(doc.id)}
               >
@@ -105,6 +139,34 @@ export function DocBar() {
       </ToolMenu>
     </div>
   );
+}
+
+/**
+ * Where a tab dropped at `at` goes: before the first tab of the pointer's row
+ * whose middle is right of it, or after the last tab of that row. Tabs wrap on
+ * several rows, so the row is the one under the pointer (or the nearest).
+ */
+interface Insertion {
+  /** For moveDoc: the index of the tab it goes before. */
+  to: number;
+  /** The tab the bar is drawn beside, and on which side. */
+  mark: number;
+  after: boolean;
+}
+
+function insertionAt(bar: HTMLElement | null, at: DropPoint): Insertion | null {
+  if (!bar) return null;
+  const tabs = Array.from(bar.querySelectorAll<HTMLElement>(':scope > .doc-tab')).map((el) => el.getBoundingClientRect());
+  if (tabs.length === 0) return null;
+  const gap = (r: DOMRect) => (at.y < r.top ? r.top - at.y : at.y > r.bottom ? at.y - r.bottom : 0);
+  const nearest = Math.min(...tabs.map(gap));
+  let last = -1;
+  for (let i = 0; i < tabs.length; i++) {
+    if (gap(tabs[i]) !== nearest) continue;
+    if (at.x < tabs[i].left + tabs[i].width / 2) return { to: i, mark: i, after: false };
+    last = i;
+  }
+  return { to: last + 1, mark: last, after: true };
 }
 
 /** The name of a map or flow, edited in its tab: Enter or leaving keeps it, Escape cancels. */

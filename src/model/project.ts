@@ -51,6 +51,22 @@ export function addDoc(project: Project, doc: ProjectDoc, afterId?: Id): Project
   return { ...project, docs };
 }
 
+/**
+ * Moves a tab: the document goes before the one now at `to` (0 to docs.length,
+ * counted before the move), so `docs.length` puts it last. Only the order changes.
+ */
+export function moveDoc(project: Project, docId: Id, to: number): Project {
+  const from = project.docs.findIndex((d) => d.id === docId);
+  if (from < 0) return project;
+  const at = Math.max(0, Math.min(project.docs.length, to));
+  const dest = at > from ? at - 1 : at;
+  if (dest === from) return project;
+  const docs = project.docs.slice();
+  const [doc] = docs.splice(from, 1);
+  docs.splice(dest, 0, doc);
+  return { ...project, docs };
+}
+
 /** Removes a document; a project always keeps one. Sheets of a removed mission map keep their own copy, and its flows stay. */
 export function removeDoc(project: Project, docId: Id): Project {
   if (project.docs.length <= 1 || !findDoc(project, docId)) return project;
