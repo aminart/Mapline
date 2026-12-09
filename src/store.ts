@@ -87,6 +87,8 @@ interface State extends DocState {
   sitemapView: 'tree' | 'list';
   /** Sitemaps: screens not matching it are dimmed; see SitemapFilter. */
   sitemapFilter: string;
+  /** Sitemaps: screens whose name or expected content don't hold it are dimmed too. */
+  sitemapSearch: string;
   /** Sitemaps: seen as this persona (« Voir comme »); null: every persona. */
   sitemapAs: Id | null;
   /** Sitemaps, seen as a persona: what it doesn't reach is dimmed, or hidden. Presenting and exports always hide it. */
@@ -119,6 +121,7 @@ interface State extends DocState {
   applySitemap: (fn: (sitemap: Sitemap) => Sitemap, opts?: { coalesce?: string }) => void;
   setSitemapView: (view: 'tree' | 'list') => void;
   setSitemapFilter: (filter: string) => void;
+  setSitemapSearch: (search: string) => void;
   setSitemapAs: (as: Id | null, mode?: 'dim' | 'hide') => void;
   /** Hides or shows the screens under `id`. */
   setFolded: (id: Id, folded: boolean) => void;
@@ -324,6 +327,7 @@ export const useStore = create<State>((set, get) => ({
   compareView: 'split',
   sitemapView: 'tree',
   sitemapFilter: 'all',
+  sitemapSearch: '',
   sitemapAs: null,
   sitemapAsMode: 'dim',
   sitemapExporting: false,
@@ -362,6 +366,7 @@ export const useStore = create<State>((set, get) => ({
   setPlinks: (patch) => set(patch),
   setSitemapView: (sitemapView) => set({ sitemapView }),
   setSitemapFilter: (sitemapFilter) => set({ sitemapFilter }),
+  setSitemapSearch: (sitemapSearch) => set({ sitemapSearch }),
   setSitemapAs: (sitemapAs, sitemapAsMode) => set(sitemapAsMode ? { sitemapAs, sitemapAsMode } : { sitemapAs }),
   setFolded: (id, folded) => {
     const current = get().folded;
@@ -376,7 +381,7 @@ export const useStore = create<State>((set, get) => ({
   setDoc: (docId) => {
     const s = get();
     if (docId === s.docId || !findDoc(s.project, docId)) return;
-    set({ docId, sel: null, tool: 'select', linkFrom: null, pendingFocus: null, presentStep: null, sheetPreview: null, tagFilter: [], sitemapFilter: 'all', plinksCenter: null });
+    set({ docId, sel: null, tool: 'select', linkFrom: null, pendingFocus: null, presentStep: null, sheetPreview: null, tagFilter: [], sitemapFilter: 'all', sitemapSearch: '', plinksCenter: null });
   },
   // The sheet preview and the comments panel share the side of the window.
   setSheetPreview: (sheetPreview) => set(sheetPreview ? { sheetPreview, commentsOpen: false, draftOpen: false } : { sheetPreview }),

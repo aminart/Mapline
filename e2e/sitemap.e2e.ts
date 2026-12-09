@@ -109,9 +109,26 @@ test('links a screen to a step of a map, then filters on it', async ({ page }) =
   await page.keyboard.press('Escape');
   await expect(card(page, 'Recherche')).toContainText('Map 1');
   await toolbar(page).getByRole('button', { name: 'Filtrer' }).click();
-  await page.getByRole('button', { name: 'Reliés à une map' }).click();
+  await page.locator('.tool-menu-panel').getByRole('button', { name: 'Map', exact: true }).click();
   await expect(card(page, 'Recherche')).not.toHaveClass(/is-dimmed/);
   await expect(card(page, 'Accueil')).toHaveClass(/is-dimmed/);
+});
+
+test('searches the screens from the filter, without accents, with a chip on top', async ({ page }) => {
+  await startSitemap(page);
+  await buildTree(page);
+  await toolbar(page).getByRole('button', { name: 'Filtrer' }).click();
+  await page.getByRole('searchbox', { name: 'Rechercher un écran' }).fill('fiche');
+  await expect(card(page, 'Fiche produit')).not.toHaveClass(/is-dimmed/);
+  await expect(card(page, 'Catalogue')).toHaveClass(/is-dimmed/);
+  await expect(page.locator('.sitemap-filter-foot')).toContainText('1 sur 5');
+  await page.getByRole('searchbox', { name: 'Rechercher un écran' }).fill('accueil');
+  await expect(card(page, 'Accueil')).not.toHaveClass(/is-dimmed/);
+  // A chip as well: Accueil is still to build, so it stays lit.
+  await page.locator('.tool-menu-panel').getByRole('button', { name: 'Existants' }).click();
+  await expect(card(page, 'Accueil')).toHaveClass(/is-dimmed/);
+  await page.locator('.tool-menu-panel').getByRole('button', { name: 'Effacer' }).click();
+  await expect(page.locator('.sitemap-card.is-dimmed')).toHaveCount(0);
 });
 
 test('saves a sitemap and opens it again, unchanged', async ({ page }, info) => {

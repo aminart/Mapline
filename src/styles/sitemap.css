@@ -652,13 +652,13 @@
   background: var(--x-modal-soft);
   white-space: nowrap;
 }
-/* A modal opens over a screen: a second sheet shows under it. */
+/* A modal opens over a screen: it floats, in a soft violet halo, as a dialog over the page. */
 .sitemap-card.is-modal {
   border-radius: 14px;
-  box-shadow: 4px 4px 0 -1px var(--card-bg), 4px 4px 0 0 var(--x-modal);
+  box-shadow: 0 0 0 4px var(--x-modal-soft), 0 10px 22px -10px rgba(91, 75, 183, 0.55);
 }
 .sitemap-card.is-modal.is-selected {
-  box-shadow: 0 0 0 2px var(--accent), 4px 4px 0 -1px var(--card-bg), 4px 4px 0 0 var(--x-modal);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--x-modal-soft), 0 10px 22px -10px rgba(91, 75, 183, 0.55);
 }
 .sitemap-also {
   white-space: nowrap;
@@ -699,10 +699,8 @@
 }
 .sitemap-kind-item {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  text-align: left;
+  align-items: center;
+  gap: 6px;
 }
 .tool-menu.is-filled .tool-pill {
   color: var(--accent);
@@ -936,4 +934,75 @@
 }
 .sitemap-draft-btn.is-filled:not(.is-on) {
   color: var(--accent);
+}
+
+/* The filter: a search, then a few chips. */
+.sitemap-filter-panel {
+  width: 280px;
+  gap: 10px;
+}
+.sitemap-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.sitemap-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.sitemap-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.sitemap-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sitemap-filter-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+.sitemap-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sitemap-filter-chip {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sitemap-filter-chip:hover {
+  border-color: var(--accent);
+}
+.sitemap-filter-chip.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.sitemap-filter-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
 }
