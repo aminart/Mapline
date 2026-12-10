@@ -425,6 +425,7 @@ function ScreenCard(props: { sitemap: Sitemap; shown: Shown; screen: Screen; box
   const setFolded = useStore((s) => s.setFolded);
   const ref = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const meta = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const global = !box;
   const [where, setWhere] = useState<DropWhere | null>(null);
@@ -448,10 +449,16 @@ function ScreenCard(props: { sitemap: Sitemap; shown: Shown; screen: Screen; box
   useLayoutEffect(() => {
     const el = content.current;
     if (!el || !onMeasure) return;
-    const report = () => onMeasure(screen.id, el.offsetHeight);
+    // The tags sit at the foot of the card, below the text: the card needs both, and its borders.
+    const report = () => {
+      const card = ref.current;
+      const borders = card ? card.offsetHeight - card.clientHeight : 0;
+      onMeasure(screen.id, el.offsetHeight + (meta.current?.offsetHeight ?? 0) + borders);
+    };
     report();
     const ro = new ResizeObserver(report);
     ro.observe(el);
+    if (meta.current) ro.observe(meta.current);
     return () => ro.disconnect();
   }, [screen.id, onMeasure]);
 
@@ -475,7 +482,7 @@ function ScreenCard(props: { sitemap: Sitemap; shown: Shown; screen: Screen; box
       onClick={(e) => {
         // A click with Shift, Cmd or Ctrl picks the box among others: see multiSelect.
         if (e.shiftKey || e.metaKey || e.ctrlKey) return;
-        if (e.target === e.currentTarget || e.target === content.current) field.current?.focus();
+        if (e.target === e.currentTarget || e.target === content.current || e.target === meta.current) field.current?.focus();
       }}
     >
       <div className="sitemap-card-content" ref={content}>
@@ -504,23 +511,23 @@ function ScreenCard(props: { sitemap: Sitemap; shown: Shown; screen: Screen; box
             {note.text}
           </p>
         )}
-        <div className="sitemap-meta">
-          {modal && (
-            <span className="sitemap-kind-tag" title={t('sitemap.kind.modalHint')}>
-              <span className="sitemap-xmodal" /> {t('sitemap.kind.modal')}
-            </span>
-          )}
-          <span className={cls('sitemap-status', `is-${screen.status}`)}>{t(`sitemap.status.${screen.status}`)}</span>
-          {flows > 0 && <span className="sitemap-count">Flow {flows}</span>}
-          {maps > 0 && <span className="sitemap-count">Map {maps}</span>}
-          {also.length > 0 && (
-            <span className="sitemap-also" title={t('sitemap.also.from', { names: also.map((a) => a.name || t('sitemap.untitled')).join(', ') })}>
-              ⤴ {also.length}
-            </span>
-          )}
-          <NoteVariants screen={screen} />
-          <ScreenAvatars sitemap={sitemap} id={screen.id} />
-        </div>
+      </div>
+      <div className="sitemap-meta" ref={meta}>
+        {modal && (
+          <span className="sitemap-kind-tag" title={t('sitemap.kind.modalHint')}>
+            <span className="sitemap-xmodal" /> {t('sitemap.kind.modal')}
+          </span>
+        )}
+        <span className={cls('sitemap-status', `is-${screen.status}`)}>{t(`sitemap.status.${screen.status}`)}</span>
+        {flows > 0 && <span className="sitemap-count">Flow {flows}</span>}
+        {maps > 0 && <span className="sitemap-count">Map {maps}</span>}
+        {also.length > 0 && (
+          <span className="sitemap-also" title={t('sitemap.also.from', { names: also.map((a) => a.name || t('sitemap.untitled')).join(', ') })}>
+            ⤴ {also.length}
+          </span>
+        )}
+        <NoteVariants screen={screen} />
+        <ScreenAvatars sitemap={sitemap} id={screen.id} />
       </div>
       {(screen.extras?.length ?? 0) > 0 && <ExtraBadges screen={screen} />}
       {box && screen.children.length > 0 && (

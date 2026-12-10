@@ -101,6 +101,24 @@ test('notes what a screen shows, tags a modal, draws a second way in', async ({ 
   await expect(page.locator('.sitemap-list')).toContainText('aussi depuis Fiche produit');
 });
 
+test('keeps the tags at the foot of every box, however long the text of its neighbours', async ({ page }) => {
+  await startSitemap(page);
+  await buildTree(page);
+  await pick(page, 'Fiche produit');
+  await toolbar(page).getByRole('button', { name: 'Contenu attendu' }).click();
+  await page.keyboard.type('Photos, prix, avis, caractéristiques, livraison, retours, produits liés');
+  await page.keyboard.press('Escape');
+  // Liste and Fiche produit share a level: the taller note makes both boxes taller.
+  for (const name of ['Liste', 'Fiche produit']) {
+    const box = (await card(page, name).boundingBox())!;
+    const tags = (await card(page, name).locator('.sitemap-meta').boundingBox())!;
+    expect(Math.abs(box.y + box.height - (tags.y + tags.height)), `${name} ${JSON.stringify([box, tags])}`).toBeLessThan(2);
+  }
+  const liste = (await card(page, 'Liste').boundingBox())!;
+  const listeTags = (await card(page, 'Liste').locator('.sitemap-meta').boundingBox())!;
+  expect(listeTags.y - liste.y).toBeGreaterThan(60);
+});
+
 test('presents a sitemap branch by branch, in the app and in the HTML export', async ({ page }, info) => {
   test.setTimeout(90_000);
   await startSitemap(page);
