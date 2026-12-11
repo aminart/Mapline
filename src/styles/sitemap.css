@@ -177,10 +177,11 @@
   min-height: 76px;
 }
 .sitemap-card-content {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 10px 9px;
+  padding: 8px 10px 0;
 }
 .sitemap-card .sitemap-name {
   width: 100%;
@@ -194,7 +195,11 @@
   line-height: 1.35;
   color: var(--ink);
 }
+/* The tags: always at the foot of the card, whatever the text above. */
 .sitemap-meta {
+  flex-shrink: 0;
+  margin-top: auto;
+  padding: 6px 10px 9px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -797,6 +802,9 @@
 }
 .sitemap-card.is-ghost .sitemap-meta {
   display: none;
+}
+.sitemap-card.is-ghost .sitemap-card-content {
+  padding-bottom: 9px;
 }
 .sitemap-ghost-note {
   margin: -2px 0 0;
