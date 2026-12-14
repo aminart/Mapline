@@ -7,7 +7,7 @@ import * as sm from '../model/sitemap';
 import { knownAs, presentPersonas, sitemapPersonas } from '../model/sitemapPersonas';
 import type { Id, Project, Screen, ScreenLink, ScreenStatus, Sitemap } from '../model/types';
 import { docLabel } from '../actions';
-import { ExtraMark, PersonaDot, liveLinks, resolveScreenLink, screenMatches } from './SitemapView';
+import { ExtraMark, PersonaDot, liveLinks, parseAlsoKey, resolveScreenLink, screenMatches } from './SitemapView';
 import { IconButton, ToolMenu } from './ToolControls';
 import { AddChildIcon, AddSiblingIcon, CloseIcon, CollapseIcon, ExpandIcon, FilterIcon, GlobeIcon, LinkIcon, ListIcon, NoteIcon, PersonIcon, SitemapIcon, TrashIcon } from './Icons';
 import { cls } from './cls';
@@ -33,6 +33,7 @@ export function SitemapToolbar() {
   if (!sitemap) return null;
   const id = sel?.startsWith('screen:') ? sel.slice('screen:'.length) : null;
   const place = id ? sm.findScreen(sitemap, id) : undefined;
+  const also = parseAlsoKey(sel);
   const add = (child: boolean) => {
     let made: Id | null = null;
     applySitemap((m) => {
@@ -75,9 +76,9 @@ export function SitemapToolbar() {
       <AsMenu sitemap={sitemap} />
       <FilterMenu sitemap={sitemap} />
       {/* With no screen selected: the screen's own tools need the room. The panel has its own close button. */}
-      {!place && picked < 2 && <DraftButton sitemap={sitemap} />}
+      {!place && !also && picked < 2 && <DraftButton sitemap={sitemap} />}
       <div className="divider" />
-      {picked > 1 ? <ManyControls n={picked} /> : place ? <ScreenControls sitemap={sitemap} screen={place.screen} global={place.global} /> : <span className="hint">{t('sitemap.hint')}</span>}
+      {also ? <AlsoControls sitemap={sitemap} from={also.from} to={also.to} /> : picked > 1 ? <ManyControls n={picked} /> : place ? <ScreenControls sitemap={sitemap} screen={place.screen} global={place.global} /> : <span className="hint">{t('sitemap.hint')}</span>}
     </div>
   );
 }
@@ -286,6 +287,36 @@ function ManyControls({ n }: { n: number }) {
         onClick={() => {
           const ids = selectedKeys(useStore.getState()).filter((k) => k.startsWith('screen:')).map((k) => k.slice('screen:'.length));
           applySitemap((m) => sm.removeScreens(m, ids));
+          select(null);
+        }}
+      >
+        <TrashIcon />
+      </IconButton>
+    </div>
+  );
+}
+
+/** The dashed arrow picked in the tree: where it goes, and deleting it. */
+function AlsoControls({ sitemap, from, to }: { sitemap: Sitemap; from: Id; to: Id }) {
+  const t = useT();
+  const applySitemap = useStore((s) => s.applySitemap);
+  const select = useStore((s) => s.select);
+  const a = sm.findScreen(sitemap, from)?.screen;
+  const b = sm.findScreen(sitemap, to)?.screen;
+  if (!a || !b || !b.also?.includes(from)) return <span className="hint">{t('sitemap.hint')}</span>;
+  const name = (s: Screen) => s.name || t('sitemap.untitled');
+  return (
+    <div className="tool-group sitemap-also-tools">
+      <span className="tool-kind">{t('sitemap.alsoArrowKind')}</span>
+      <span className="sitemap-also-ends" title={t('sitemap.alsoArrow', { from: name(a), to: name(b) })}>
+        <span className="sitemap-also-end">{name(a)}</span>
+        <span aria-hidden="true">→</span>
+        <span className="sitemap-also-end">{name(b)}</span>
+      </span>
+      <IconButton
+        label={t('sitemap.alsoDelete')}
+        onClick={() => {
+          applySitemap((m) => sm.removeAlso(m, to, from));
           select(null);
         }}
       >

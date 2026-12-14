@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { copyFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 async function startSitemap(page: Page) {
   await page.goto('/');
@@ -109,10 +109,15 @@ test('keeps the tags at the foot of every box, however long the text of its neig
   await page.keyboard.type('Photos, prix, avis, caractéristiques, livraison, retours, produits liés');
   await page.keyboard.press('Escape');
   // Liste and Fiche produit share a level: the taller note makes both boxes taller.
+  // The level grows once the note is measured: a frame or two later in WebKit.
   for (const name of ['Liste', 'Fiche produit']) {
-    const box = (await card(page, name).boundingBox())!;
-    const tags = (await card(page, name).locator('.sitemap-meta').boundingBox())!;
-    expect(Math.abs(box.y + box.height - (tags.y + tags.height)), `${name} ${JSON.stringify([box, tags])}`).toBeLessThan(2);
+    await expect
+      .poll(async () => {
+        const box = (await card(page, name).boundingBox())!;
+        const tags = (await card(page, name).locator('.sitemap-meta').boundingBox())!;
+        return Math.abs(box.y + box.height - (tags.y + tags.height));
+      }, { message: name })
+      .toBeLessThan(2);
   }
   const liste = (await card(page, 'Liste').boundingBox())!;
   const listeTags = (await card(page, 'Liste').locator('.sitemap-meta').boundingBox())!;
@@ -185,4 +190,63 @@ test('keeps a draft in the panel beside the sitemap, out of the exports', async 
   await page.locator('.sitemap-globals-head').click();
   await toolbar(page).getByRole('button', { name: 'Brouillon' }).click();
   await expect(page.locator('.sitemap-draft-panel textarea')).toHaveValue('À intégrer : FAQ, suivi de commande.\nÀ modifier : le panier.');
+});
+
+/** The point halfway along a path, on the page: where the pointer reaches it. */
+async function middleOf(path: Locator): Promise<[number, number]> {
+  return path.evaluate((el) => {
+    const p = el as SVGPathElement;
+    const pt = p.getPointAtLength(p.getTotalLength() / 2);
+    const m = p.getScreenCTM()!;
+    return [pt.x * m.a + pt.y * m.c + m.e, pt.x * m.b + pt.y * m.d + m.f] as [number, number];
+  });
+}
+
+test('highlights a dashed arrow under the pointer, picks it with a click and deletes it', async ({ page }) => {
+  await startSitemap(page);
+  await buildTree(page);
+  // The options are indented by depth, with no-break spaces.
+  const drawFrom = async (to: string, from: string, depth: number) => {
+    await pick(page, to);
+    await toolbar(page).getByRole('button', { name: 'Accès aussi depuis' }).click();
+    await page.locator('.tool-menu-panel select').selectOption({ label: '\u00a0\u00a0'.repeat(depth) + from });
+    await page.keyboard.press('Escape');
+  };
+  await drawFrom('Commandes', 'Fiche produit', 2);
+  await drawFrom('Liste', 'Mon compte', 1);
+  const arrows = page.locator('.sitemap-also-arrow');
+  await expect(arrows).toHaveCount(2);
+
+  // Under the pointer: a halo and a thicker line.
+  const arrow = arrows.filter({ has: page.locator('title', { hasText: '« Fiche produit » vers « Commandes »' }) });
+  const hit = arrow.locator('.sitemap-also-hit');
+  await page.mouse.move(...(await middleOf(hit)));
+  await expect(arrow.locator('.sitemap-also-line')).toHaveCSS('stroke-width', '2.5px');
+  await expect(arrow.locator('.sitemap-also-halo')).not.toHaveCSS('stroke', 'rgba(0, 0, 0, 0)');
+
+  // A click picks it: the toolbar names its ends and deletes it.
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(arrow).toHaveClass(/is-selected/);
+  await expect(toolbar(page).locator('.sitemap-also-ends')).toContainText('Fiche produit→Commandes');
+  await toolbar(page).getByRole('button', { name: 'Supprimer la flèche (Suppr)' }).click();
+  await expect(arrows).toHaveCount(1);
+  await expect(card(page, 'Commandes').locator('.sitemap-also')).toHaveCount(0);
+  await expect(page.locator('.sitemap-card')).toHaveCount(6);
+
+  // Delete does the same, and undo brings it back.
+  await page.mouse.click(...(await middleOf(arrows.first().locator('.sitemap-also-hit'))));
+  await page.keyboard.press('Delete');
+  await expect(arrows).toHaveCount(0);
+  await expect(page.locator('.sitemap-card')).toHaveCount(6);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(arrows).toHaveCount(1);
+
+  // Picked, then exported: neither the halo nor the hit area are in the picture.
+  await page.mouse.click(...(await middleOf(arrows.first().locator('.sitemap-also-hit'))));
+  await expect(arrows.first()).toHaveClass(/is-selected/);
+  await page.locator('.sitemap-doc').evaluate((el) => el.classList.add('is-exporting'));
+  await expect(page.locator('.sitemap-also-hit')).toBeHidden();
+  await expect(page.locator('.sitemap-also-halo')).toBeHidden();
+  await expect(page.locator('.sitemap-also-line')).toBeVisible();
 });
