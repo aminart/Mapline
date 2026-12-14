@@ -47,7 +47,7 @@ function deselect() {
 /** Clicking an empty part of the canvas or board deselects. */
 function onCanvasPointerDown(e: React.PointerEvent) {
   const target = e.target as Element;
-  if (target.closest('.box, button, input, textarea, select, label, a, .links, .link-label, .ghost, .grip, .note, dialog, .sitemap-list tr, .plinks-node, .plinks-zone-bar, .plinks-pop')) return;
+  if (target.closest('.box, button, input, textarea, select, label, a, .links, .link-label, .sitemap-also-hit, .ghost, .grip, .note, dialog, .sitemap-list tr, .plinks-node, .plinks-zone-bar, .plinks-pop')) return;
   if (useStore.getState().sel) deselect();
 }
 

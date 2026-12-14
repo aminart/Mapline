@@ -693,6 +693,38 @@
 .sitemap-also-tip {
   fill: var(--accent);
 }
+/* A dashed arrow stands out under the pointer, and once picked to be deleted. */
+.sitemap-also-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14px;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.sitemap-also-halo {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 9px;
+  stroke-linecap: round;
+  transition: stroke 0.15s;
+}
+.sitemap-also-arrow .sitemap-also-line {
+  transition: stroke-width 0.15s;
+}
+.sitemap-also-arrow:hover .sitemap-also-halo {
+  stroke: rgba(var(--accent-rgb), 0.16);
+}
+.sitemap-also-arrow.is-selected .sitemap-also-halo {
+  stroke: var(--sel-ring);
+}
+.sitemap-also-arrow:hover .sitemap-also-line,
+.sitemap-also-arrow.is-selected .sitemap-also-line {
+  stroke-width: 2.5px;
+  opacity: 1;
+}
+.sitemap-doc.is-exporting .sitemap-also-arrow .sitemap-also-line {
+  stroke-width: 1.5px;
+}
 .sitemap-note-menu .sitemap-note-field {
   width: 100%;
   box-sizing: border-box;
@@ -1013,4 +1045,21 @@
   justify-content: space-between;
   padding-top: 8px;
   border-top: 1px solid var(--line);
+}
+
+/* The dashed arrow picked: its two ends in the toolbar. */
+.sitemap-also-ends {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.sitemap-also-end {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
 }

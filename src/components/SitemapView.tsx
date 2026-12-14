@@ -171,14 +171,22 @@ function usePresentFocus(sitemap: Sitemap | undefined, shown: Shown | null): Set
   return part.kind === 'globals' ? 'globals' : sm.branchIds(shown.sitemap, part.id);
 }
 
-/** Delete or Backspace removes the selected screens, outside a text being typed. */
+/** Delete or Backspace removes the selected screens, or the selected dashed arrow, outside a text being typed. */
 function useDeleteKey() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Delete' && e.key !== 'Backspace') return;
       const s = useStore.getState();
-      if (!s.sel?.startsWith('screen:') || s.presentStep !== null) return;
+      if (s.presentStep !== null) return;
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return;
+      const also = parseAlsoKey(s.sel);
+      if (also) {
+        e.preventDefault();
+        s.applySitemap((m) => sm.removeAlso(m, also.to, also.from));
+        s.select(null);
+        return;
+      }
+      if (!s.sel?.startsWith('screen:')) return;
       e.preventDefault();
       const ids = selectedKeys(s).filter((k) => k.startsWith('screen:')).map((k) => k.slice('screen:'.length));
       s.applySitemap((m) => sm.removeScreens(m, ids));
@@ -329,16 +337,35 @@ function SitemapTree({ sitemap, shown, focus }: { sitemap: Sitemap; shown: Shown
   );
 }
 
+/** The selection key of the second way to `to` from `from`. */
+export function alsoKey(from: Id, to: Id): string {
+  return `salso:${encodeURIComponent(from)}:${encodeURIComponent(to)}`;
+}
+
+/** The two ends of a selected second way, or null when `sel` is not one. */
+export function parseAlsoKey(sel: string | null | undefined): { from: Id; to: Id } | null {
+  if (!sel?.startsWith('salso:')) return null;
+  const [from, to] = sel.slice('salso:'.length).split(':').map(decodeURIComponent);
+  return from && to ? { from, to } : null;
+}
+
 /**
  * The second ways to a screen, dashed, from the other screen it can be
- * reached from. Only between screens of the tree that are shown.
+ * reached from. Only between screens of the tree that are shown. Each one
+ * stands out under the pointer and is picked by a click, to be deleted.
  */
 function AlsoLines(props: { sitemap: Sitemap; cards: CardBox[]; focus: Set<Id> | null; width: number; height: number }) {
   const { sitemap, cards, focus, width, height } = props;
+  const t = useT();
+  const sel = useStore((s) => s.sel);
+  const select = useStore((s) => s.select);
+  const presenting = useStore((s) => s.presentStep !== null);
   const boxes = new Map(cards.map((c) => [c.id, c]));
   const lines = cards.flatMap((to) => sm.alsoFrom(sitemap, to.id).flatMap((from) => {
     const a = boxes.get(from.id);
-    return a ? [{ key: `${from.id}>${to.id}`, d: alsoPath(a, to), out: !!focus && !(focus.has(from.id) && focus.has(to.id)) }] : [];
+    const key = alsoKey(from.id, to.id);
+    const title = t('sitemap.alsoArrow', { from: from.name || t('sitemap.untitled'), to: sm.findScreen(sitemap, to.id)?.screen.name || t('sitemap.untitled') });
+    return a ? [{ key, title, d: alsoPath(a, to), out: !!focus && !(focus.has(from.id) && focus.has(to.id)) }] : [];
   }));
   if (!lines.length) return null;
   return (
@@ -348,10 +375,33 @@ function AlsoLines(props: { sitemap: Sitemap; cards: CardBox[]; focus: Set<Id> |
           <path className="sitemap-also-tip" d="M0 0 L10 5 L0 10 z" fill={ALSO_COLOR} />
         </marker>
       </defs>
-      {lines.map((l) => (
-        // Drawn by attributes too: the export's picture of the page keeps them, not the style sheet's.
-        <path key={l.key} className={cls('sitemap-also-line', l.out && 'is-out')} d={l.d} fill="none" stroke={ALSO_COLOR} strokeWidth={1.5} strokeDasharray="5 4" strokeLinecap="round" markerEnd="url(#sitemap-also-head)" />
-      ))}
+      {lines.map((l) => {
+        const on = !presenting && sel === l.key;
+        return (
+          <g key={l.key} className={cls('sitemap-also-arrow', on && 'is-selected')}>
+            {/* The halo under the pointer or once picked; never in a picture of the page. */}
+            {!presenting && <path className="sitemap-also-halo no-export" d={l.d} fill="none" stroke="none" />}
+            {/* Drawn by attributes too: the export's picture of the page keeps them, not the style sheet's. */}
+            <path className={cls('sitemap-also-line', l.out && 'is-out')} d={l.d} fill="none" stroke={ALSO_COLOR} strokeWidth={1.5} strokeDasharray="5 4" strokeLinecap="round" markerEnd="url(#sitemap-also-head)" />
+            {!presenting && (
+              <path
+                className="sitemap-also-hit no-export"
+                d={l.d}
+                fill="none"
+                stroke="transparent"
+                strokeWidth={14}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+                  select(l.key);
+                }}
+              >
+                <title>{l.title}</title>
+              </path>
+            )}
+          </g>
+        );
+      })}
     </svg>
   );
 }
