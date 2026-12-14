@@ -108,3 +108,67 @@ test('moves the tabs of a project by dragging them or with the keyboard; exports
   await expect(page.locator('.present-kicker')).toContainText(`· 1/${moved.length}`);
   await expect(page.locator('.present-kicker')).toContainText(moved[0]);
 });
+
+test('copies a tab and pastes it in the same project or in another one', async ({ page }, info) => {
+  await open(page);
+  const tabs = page.locator('.docbar > .doc-tab');
+  const before = await names(page);
+  const shot = async (name: string, target: Locator = page.locator('.app')) => {
+    if (info.project.name === 'chromium') await target.screenshot({ path: info.outputPath(name) });
+  };
+  const mapName = before[0];
+
+  // Right-click on a tab: its menu.
+  await tabs.first().locator('.doc-tab-btn').click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: `Onglet ${mapName}` });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('menuitem')).toHaveText([/Copier l’onglet/, /Dupliquer l’onglet/]);
+  await shot('1-menu-onglet.png');
+  await menu.getByRole('menuitem', { name: /Copier l’onglet/ }).click();
+  await expect(menu).toHaveCount(0);
+
+  // Pasted in the same project: a copy right after the tab shown, and shown.
+  await tabs.first().locator('.doc-tab-btn').click({ button: 'right' });
+  await expect(menu.getByRole('menuitem')).toHaveText([/Copier/, /Dupliquer/, new RegExp(`Coller « ${mapName} »`)]);
+  await menu.getByRole('menuitem', { name: /Coller/ }).click();
+  await expect.poll(() => names(page)).toEqual([mapName, `${mapName} (copie)`, ...before.slice(1)]);
+  await expect(tabs.nth(1)).toHaveClass(/is-active/);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => names(page)).toEqual(before);
+
+  // Ctrl+D on a focused tab duplicates it.
+  await tabs.last().locator('.doc-tab-btn').focus();
+  await page.keyboard.press('ControlOrMeta+d');
+  await expect.poll(() => names(page)).toEqual([...before, `${before.at(-1)} · copie`]);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => names(page)).toEqual(before);
+
+  // In a new project, the Ajouter menu pastes it, and asks about the sheets.
+  await page.locator('.topbar').getByRole('button', { name: 'Nouveau projet' }).click();
+  await page.locator('dialog[open] .tpl-card').first().click();
+  await expect.poll(() => names(page)).toHaveLength(1);
+  await page.locator('.docbar').getByRole('button', { name: 'Ajouter', exact: true }).click();
+  const paste = page.getByRole('menuitem', { name: new RegExp(`Coller « ${mapName} » \\(de `) });
+  await expect(paste).toBeVisible();
+  await shot('2-menu-ajouter.png');
+  await paste.click();
+  const ask = page.locator('dialog[open]');
+  await expect(ask).toContainText('fiche(s) persona');
+  await expect(ask.getByRole('button')).toHaveText(['Annuler', 'Map seule', 'Avec les fiches']);
+  await shot('3-question-fiches.png');
+  await ask.getByRole('button', { name: 'Avec les fiches' }).click();
+  const pasted = await names(page);
+  expect(pasted[1]).toBe(mapName);
+  expect(pasted.length).toBeGreaterThan(2);
+  expect(pasted.slice(2).every((n) => before.includes(n))).toBe(true);
+  await expect(tabs.nth(1)).toHaveClass(/is-active/);
+  await shot('4-colle-autre-projet.png');
+
+  // Map seule: only the map.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => names(page)).toHaveLength(1);
+  await page.locator('.docbar').getByRole('button', { name: 'Ajouter', exact: true }).click();
+  await paste.click();
+  await ask.getByRole('button', { name: 'Map seule' }).click();
+  await expect.poll(() => names(page)).toEqual([pasted[0], mapName]);
+});

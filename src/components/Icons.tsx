@@ -29,6 +29,13 @@ export const PlusIcon = ({ size }: P) => (
     <path d="M12 5v14M5 12h14" />
   </Svg>
 );
+/** A clipboard: paste. */
+export const PasteIcon = ({ size = 14 }: P) => (
+  <Svg size={size}>
+    <rect x="8" y="2" width="8" height="4" rx="1" />
+    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+  </Svg>
+);
 export const PipetteIcon = ({ size = 14 }: P) => (
   <Svg size={size}>
     <path d="m14.5 6.5 3-3a2.1 2.1 0 0 1 3 3l-3 3" />

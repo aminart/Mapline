@@ -1,16 +1,17 @@
 // Mapline Copyright (C) 2026 Albane Minart
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useStore, useT } from '../store';
 import { addPersonaLinks, addSitemap, docLabel, removeDocument } from '../actions';
 import { moveDoc, renameDoc } from '../model/project';
 import type { ProjectDoc } from '../model/types';
-import { CloseIcon, FlowIcon, MapIcon, PencilIcon, PersonIcon, PersonLinksIcon, PlusIcon, SitemapIcon } from './Icons';
+import { CloseIcon, FlowIcon, PasteIcon, MapIcon, PencilIcon, PersonIcon, PersonLinksIcon, PlusIcon, SitemapIcon } from './Icons';
 import { cls } from './cls';
 import { ToolMenu } from './ToolControls';
 import { baselineOf, targetsOf } from '../model/states';
 import { startDrag, useDropTarget, type DropPoint } from './dnd';
+import { copyDoc, duplicateDoc, pasteCopiedDoc, useCopiedDoc } from '../docClipboard';
 
 /** The documents of the active project, as tabs: its maps, persona sheets and flows. */
 export function DocBar() {
@@ -38,6 +39,18 @@ export function DocBar() {
   const shownDrop = drop.over ? dropAt : null;
   /** Alt+Shift+← / →: moves the focused tab one place, and keeps the focus on it. */
   const onTabKey = (e: KeyboardEvent, id: string, index: number) => {
+    // Ctrl/Cmd + C, V, D on a focused tab: copy it, paste after it, duplicate it.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+      const k = e.key.toLowerCase();
+      const run = k === 'c' ? () => copyDoc(id) : k === 'v' ? () => void pasteCopiedDoc(id) : k === 'd' ? () => duplicateDoc(id) : null;
+      if (run) {
+        // Not a card's shortcut as well.
+        e.preventDefault();
+        e.stopPropagation();
+        run();
+      }
+      return;
+    }
     if (!e.altKey || !e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
     e.preventDefault();
     const to = e.key === 'ArrowLeft' ? index - 1 : index + 2;
@@ -48,6 +61,10 @@ export function DocBar() {
   // Shown once a lang change re-renders; labels come from the store's language.
   useStore((s) => s.lang);
   const removable = project.docs.length > 1;
+  const pasted = useCopiedDoc();
+  const pasteLabel = pasted && (pasted.project ? t('doc.pasteFrom', { name: pasted.name, project: pasted.project }) : t('doc.paste', { name: pasted.name }));
+  // The tab menu, opened by a right-click at (x, y).
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   return (
     <div ref={barRef} className={cls('docbar', drop.over && 'is-drop')} role="tablist" aria-label={t('doc.label')} {...drop.props}>
       {project.docs.map((doc, index) => {
@@ -77,6 +94,10 @@ export function DocBar() {
                 onKeyDown={(e) => onTabKey(e, doc.id, index)}
                 onClick={() => setDoc(doc.id)}
                 onDoubleClick={() => renamable && setEditing(doc.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenu({ id: doc.id, x: e.clientX, y: e.clientY });
+                }}
               >
                 {doc.kind === 'mission-map' ? <MapIcon /> : doc.kind === 'flow' ? <FlowIcon /> : doc.kind === 'sitemap' ? <SitemapIcon /> : doc.kind === 'persona-links' ? <PersonLinksIcon /> : <PersonIcon />}
                 {label}
@@ -119,6 +140,7 @@ export function DocBar() {
                 [<FlowIcon key="i" />, t('doc.addFlow'), () => setNewFlowOpen(true)],
                 [<SitemapIcon key="i" />, t('doc.addSitemap'), addSitemap],
                 [<PersonLinksIcon key="i" />, t('doc.addPersonaLinks'), addPersonaLinks],
+                ...(pasteLabel ? ([[<PasteIcon key="i" />, pasteLabel, () => void pasteCopiedDoc()]] as const) : []),
               ] as const
             ).map(([icon, label, run]) => (
               <button
@@ -137,6 +159,57 @@ export function DocBar() {
           </div>
         )}
       </ToolMenu>
+      {menu && <TabMenu {...menu} pasteLabel={pasteLabel} close={() => setMenu(null)} />}
+    </div>
+  );
+}
+
+/** The menu of a tab, at the right-click: copy, duplicate, paste after it. */
+function TabMenu({ id, x, y, pasteLabel, close }: { id: string; x: number; y: number; pasteLabel: string | null; close: () => void }) {
+  const t = useT();
+  const project = useStore((s) => s.project);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('button')?.focus();
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) close();
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('blur', close);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', close);
+    };
+  }, [close]);
+  const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+  const items: [string, string, () => void][] = [
+    [t('doc.copy'), `${mod}C`, () => copyDoc(id)],
+    [t('doc.duplicate'), `${mod}D`, () => duplicateDoc(id)],
+    ...(pasteLabel ? [[pasteLabel, `${mod}V`, () => void pasteCopiedDoc(id)] as [string, string, () => void]] : []),
+  ];
+  // Kept inside the window.
+  const left = Math.min(x, window.innerWidth - 300);
+  return (
+    <div ref={ref} className="popover-panel doc-tab-menu" role="menu" aria-label={t('doc.menu', { name: docLabel(project, id) })} style={{ left, top: y + 4 }}>
+      {items.map(([label, keys, run]) => (
+        <button
+          key={label}
+          className="doc-add-item"
+          role="menuitem"
+          onClick={() => {
+            close();
+            run();
+          }}
+        >
+          <span className="doc-tab-menu-label">{label}</span>
+          <kbd>{keys}</kbd>
+        </button>
+      ))}
     </div>
   );
 }

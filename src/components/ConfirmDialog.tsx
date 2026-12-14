@@ -41,6 +41,11 @@ export function ConfirmDialog() {
             <button ref={cancelRef} className="btn" onClick={() => answerConfirm(false)}>
               {t('new.cancel')}
             </button>
+            {request.alt && (
+              <button className="btn" onClick={() => answerConfirm('alt')}>
+                {request.alt}
+              </button>
+            )}
             <button className={cls('btn btn-primary', request.danger && 'btn-danger')} onClick={() => answerConfirm(true)}>
               {request.confirm}
             </button>
