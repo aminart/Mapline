@@ -109,10 +109,15 @@ test('keeps the tags at the foot of every box, however long the text of its neig
   await page.keyboard.type('Photos, prix, avis, caractéristiques, livraison, retours, produits liés');
   await page.keyboard.press('Escape');
   // Liste and Fiche produit share a level: the taller note makes both boxes taller.
+  // The level grows once the note is measured: a frame or two later in WebKit.
   for (const name of ['Liste', 'Fiche produit']) {
-    const box = (await card(page, name).boundingBox())!;
-    const tags = (await card(page, name).locator('.sitemap-meta').boundingBox())!;
-    expect(Math.abs(box.y + box.height - (tags.y + tags.height)), `${name} ${JSON.stringify([box, tags])}`).toBeLessThan(2);
+    await expect
+      .poll(async () => {
+        const box = (await card(page, name).boundingBox())!;
+        const tags = (await card(page, name).locator('.sitemap-meta').boundingBox())!;
+        return Math.abs(box.y + box.height - (tags.y + tags.height));
+      }, { message: name })
+      .toBeLessThan(2);
   }
   const liste = (await card(page, 'Liste').boundingBox())!;
   const listeTags = (await card(page, 'Liste').locator('.sitemap-meta').boundingBox())!;
