@@ -12,10 +12,15 @@ export interface ConfirmRequest {
   confirm: string;
   /** Red when going ahead removes something. */
   danger?: boolean;
+  /** A second way to go ahead, shown between Annuler and `confirm` (see askChoice). */
+  alt?: string;
 }
 
+/** What was answered: Annuler (or Échap), the main button, or the second one. */
+export type ConfirmAnswer = 'cancel' | 'confirm' | 'alt';
+
 interface Pending extends ConfirmRequest {
-  resolve: (ok: boolean) => void;
+  resolve: (answer: ConfirmAnswer) => void;
 }
 
 let pending: Pending | null = null;
@@ -24,20 +29,25 @@ const notify = () => listeners.forEach((l) => l());
 
 /** Shows the question; resolves to true when the user goes ahead, false on Annuler or Échap. */
 export function askConfirm(request: ConfirmRequest): Promise<boolean> {
+  return askChoice({ ...request, alt: undefined }).then((answer) => answer === 'confirm');
+}
+
+/** Shows a question with two ways to go ahead (`confirm` and `alt`), and Annuler. */
+export function askChoice(request: ConfirmRequest): Promise<ConfirmAnswer> {
   // A question still open is answered « no » before the new one replaces it.
-  pending?.resolve(false);
+  pending?.resolve('cancel');
   return new Promise((resolve) => {
     pending = { ...request, resolve };
     notify();
   });
 }
 
-/** Answers the open question and closes it. */
-export function answerConfirm(ok: boolean) {
+/** Answers the open question and closes it: true or false for the main button or Annuler. */
+export function answerConfirm(answer: boolean | ConfirmAnswer) {
   const p = pending;
   pending = null;
   notify();
-  p?.resolve(ok);
+  p?.resolve(answer === true ? 'confirm' : answer === false ? 'cancel' : answer);
 }
 
 export function usePendingConfirm(): ConfirmRequest | null {
