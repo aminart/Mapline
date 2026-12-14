@@ -26,6 +26,36 @@ export interface ReleaseNotes {
  */
 export const RELEASE_NOTES: ReleaseNotes[] = [
   {
+    version: '1.13.0',
+    summary: {
+      fr: 'Copier un onglet vers un autre projet, réordonner les onglets, et une arborescence plus légère à manier.',
+      en: 'Copy a tab to another project, reorder tabs, and a sitemap that is lighter to handle.',
+    },
+    items: [
+      {
+        title: { fr: 'Copier un onglet', en: 'Copy a tab' },
+        text: {
+          fr: 'Clic droit sur un onglet (ou Ctrl/⌘+C, V, D) : copiez une map, une fiche, un flow… et collez-la dans ce projet ou un autre. Une map peut emporter les fiches de ses personas.',
+          en: 'Right-click a tab (or Ctrl/⌘+C, V, D): copy a map, a sheet, a flow… and paste it in this project or another one. A map can bring its personas’ sheets along.',
+        },
+      },
+      {
+        title: { fr: 'Réordonner les onglets', en: 'Reorder tabs' },
+        text: {
+          fr: 'Glissez un onglet dans la barre, ou Alt+Maj+← →. La présentation et les exports suivent ce nouvel ordre.',
+          en: 'Drag a tab along the bar, or press Alt+Shift+← →. The presentation and exports follow the new order.',
+        },
+      },
+      {
+        title: { fr: 'Arborescence', en: 'Sitemap' },
+        text: {
+          fr: 'Menus Écran, Voir comme et Filtrer allégés (Filtrer cherche aussi), tags toujours en bas des cartes, et les flèches « accès aussi » se survolent, se sélectionnent et se suppriment.',
+          en: 'Lighter Screen, View as and Filter menus (Filter can search too), tags always at the bottom of cards, and “also reached from” arrows can be hovered, selected and deleted.',
+        },
+      },
+    ],
+  },
+  {
     version: '1.12.0',
     summary: {
       fr: 'Présentation en HTML, besoins et frustrations sur la map, et une arborescence qui se lit persona par persona.',
