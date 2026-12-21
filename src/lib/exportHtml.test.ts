@@ -7,7 +7,7 @@ import { boundsOf, outerRects, presentationHtml, scriptJson, type HtmlPresentati
 const sample: HtmlPresentation = {
   title: 'Projet </script><b>',
   lang: 'fr',
-  strings: { title: 'Projet', bar: 'Présenter', prev: 'Précédent', next: 'Suivant', fullscreen: 'Plein écran', hint: '← →', noscript: 'JS' },
+  strings: { title: 'Projet', bar: 'Présenter', prev: 'Précédent', next: 'Suivant', fullscreen: 'Plein écran', hint: '← →', noscript: 'JS', shots: 'Captures' },
   docs: [
     {
       kind: 'page',

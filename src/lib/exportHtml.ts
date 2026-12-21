@@ -54,6 +54,8 @@ export interface HtmlColumn extends BarText {
   col: number;
   rects: Rect[];
   box: Rect;
+  /** Captures of the column's screens, shown large beside the flow. */
+  shots?: { src: string; name: string }[];
 }
 
 export interface HtmlDoc {
@@ -78,7 +80,7 @@ export interface HtmlDoc {
 export interface HtmlPresentation {
   title: string;
   lang: string;
-  strings: { title: string; bar: string; prev: string; next: string; fullscreen: string; hint: string; noscript: string };
+  strings: { title: string; bar: string; prev: string; next: string; fullscreen: string; hint: string; noscript: string; shots: string };
   docs: HtmlDoc[];
 }
 
@@ -126,6 +128,7 @@ ${playerCss}
 <body>
 <noscript><p style="padding:32px">${escapeHtml(s.noscript)}</p></noscript>
 <main class="stage" aria-label="${escapeHtml(p.title)}"></main>
+<aside class="present-shots" aria-label="${escapeHtml(s.shots)}" hidden></aside>
 <div class="present-bar" role="toolbar" aria-label="${escapeHtml(s.bar)}">
 <button type="button" class="present-btn" data-go="prev" aria-label="${escapeHtml(s.prev)}" title="${escapeHtml(s.prev)}">${ICON('M10 3.5 5.5 8l4.5 4.5')}</button>
 <div class="present-title" aria-live="polite"><span class="present-kicker"></span><span class="present-name"></span></div>

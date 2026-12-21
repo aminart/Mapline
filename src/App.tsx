@@ -3,7 +3,7 @@
 
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { useEffect, useRef, useState } from 'react';
-import { useStore, useT } from './store';
+import { activeFlow, useStore, useT } from './store';
 import { closeTab, open, save } from './actions';
 import { TopBar } from './components/TopBar';
 import { FormatToolbar } from './components/FormatToolbar';
@@ -29,6 +29,7 @@ import { BusyOverlay } from './components/BusyOverlay';
 import { CommentsPanel } from './components/CommentsPanel';
 import { SitemapDraftPanel } from './components/SitemapView';
 import { ExportDialog } from './components/ExportDialog';
+import { PresentShots, ShotImportDialog, ShotViewer, presentHasShots } from './components/FlowShots';
 import { PresentationBar, fitToWindow, presentGo, startPresentation, stopPresentation } from './components/Presentation';
 import { removeLink } from './model/ops';
 import { removeFlowLink } from './model/flow';
@@ -170,6 +171,8 @@ export function App() {
   const drafting = useStore((s) => s.draftOpen) && activeId !== null && kind === 'sitemap' && !presenting;
   const previewing = (useStore((s) => s.sheetPreview !== null) && kind === 'mission-map' && !presenting) || commenting || drafting;
   const split = useFlowSplit() && !presenting;
+  // Presenting a flow's column that has captures: they show large on the right.
+  const presentShots = useStore((s) => kind === 'flow' && presentHasShots(activeFlow(s) ?? null, s.presentStep));
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -255,7 +258,7 @@ export function App() {
   }, []);
 
   return (
-    <div className={cls('app', presenting && 'is-presenting', previewing && 'has-preview')}>
+    <div className={cls('app', presenting && 'is-presenting', presentShots && 'has-present-shots', previewing && 'has-preview')}>
       {!presenting && <TopBar />}
       {!presenting && <WhatsNew />}
       {activeId && !presenting && <DocBar />}
@@ -273,6 +276,7 @@ export function App() {
         {commenting && <CommentsPanel />}
         {drafting && <SitemapDraftPanel />}
       </div>
+      {presenting && kind === 'flow' && <PresentShots />}
       {presenting && <PresentationBar />}
       {activeId && !presenting && (
         <div className="zoom-ctl" role="group" aria-label={t('zoom.label')}>
@@ -298,6 +302,8 @@ export function App() {
       <ConfirmDialog />
       <BusyOverlay />
       {activeId && <ExportDialog />}
+      {activeId && kind === 'flow' && <ShotImportDialog />}
+      {activeId && kind === 'flow' && <ShotViewer />}
     </div>
   );
 }

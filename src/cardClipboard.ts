@@ -576,6 +576,8 @@ export function installCardClipboard(): () => void {
     pendingPaste = false;
     const focus = cardFocus();
     if (!focus || !e.clipboardData) return;
+    // A picture (a flow card's capture) is not a card: the card it is pasted on takes it.
+    if (Array.from(e.clipboardData.files).some((f) => f.type.startsWith('image/'))) return;
     // Outside a text field nothing else would be pasted: the card copied last is.
     if (pasteCard(e.clipboardData) || (!focus.field && pasteCard())) e.preventDefault();
   };

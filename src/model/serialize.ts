@@ -1,9 +1,10 @@
 // Mapline Copyright (C) 2026 Albane Minart
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { BlockView, Blueprint, Flow, FlowNode, FlowNodeKind, FlowSource, Id, LinkSide, LinkStyle, LocalPersona, PersonaLinks, PersonaNeeds, PersonaNode, PersonaSheet, Relation, RelationDash, RelationDir, RelationType, Project, ProjectDoc, SceneFormat, Screen, ScreenExtraKind, ScreenLink, ScreenStatus, SheetBlock, Sitemap, TextRow } from './types';
+import type { BlockView, Blueprint, Flow, FlowNode, FlowNodeKind, FlowShotFormat, FlowSource, Id, LinkSide, LinkStyle, LocalPersona, PersonaLinks, PersonaNeeds, PersonaNode, PersonaSheet, Relation, RelationDash, RelationDir, RelationType, Project, ProjectDoc, SceneFormat, Screen, ScreenExtraKind, ScreenLink, ScreenStatus, SheetBlock, Sitemap, TextRow } from './types';
 import { normalizePhases, SCENE_FORMATS, uid } from './ops';
 import { PROJECT_VERSION } from './project';
+import { FLOW_SHOT_FORMATS } from './flowShots';
 
 export const FILE_EXTENSION = 'mapline';
 /** Extensions a project can be opened from: files saved before Mapline was renamed included. */
@@ -253,6 +254,8 @@ function parseFlow(input: unknown): Flow {
       ...(Array.isArray(n.tags) ? { tags: n.tags.filter((t): t is string => typeof t === 'string') } : {}),
       ...(typeof n.note === 'string' && n.note ? { note: n.note } : {}),
       ...(typeof n.note === 'string' && n.note && n.noteResolved === true ? { noteResolved: true } : {}),
+      ...(isImageData(n.img) ? { img: n.img } : {}),
+      ...(isImageData(n.img) && n.imgFit === 'cover' ? { imgFit: 'cover' as const } : {}),
     };
     // Two cards in one cell can't be shown: the later one is dropped.
     const cell = `${node.col}:${node.row}`;
@@ -288,8 +291,13 @@ function parseFlow(input: unknown): Flow {
     ...(typeof input.personaId === 'string' && input.personaId ? { personaId: input.personaId } : {}),
     ...(typeof input.brief === 'string' && input.brief ? { brief: input.brief } : {}),
     ...(typeof input.briefTitle === 'string' ? { briefTitle: input.briefTitle } : {}),
+    ...(FLOW_SHOT_FORMATS.includes(input.shotFormat as FlowShotFormat) ? { shotFormat: input.shotFormat as FlowShotFormat } : {}),
+    ...(input.hideShots === true ? { hideShots: true } : {}),
   };
 }
+
+/** A picture stored in the file: a data URL of an image, nothing a page could fetch. */
+const isImageData = (v: unknown): v is string => typeof v === 'string' && v.startsWith('data:image/');
 
 const SCREEN_STATUSES: ScreenStatus[] = ['existing', 'new', 'redo'];
 const EXTRA_KINDS: ScreenExtraKind[] = ['modal', 'error', 'success', 'info'];

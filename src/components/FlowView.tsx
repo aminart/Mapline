@@ -28,6 +28,9 @@ import { placeGhosts, type LinkDiff } from '../model/states';
 import { FlowPresentationFocus } from './Presentation';
 import { BeforeText, ChangeTag } from './ChangeMarks';
 import { pillColors, shown } from '../lib/shownColor';
+import * as fs from '../model/flowShots';
+import { draggedFiles, useShotUi } from '../shotUi';
+import { FlowShot, ShotChip, readShot } from './FlowShots';
 
 const DIRECTIONS: fo.Direction[] = ['up', 'right', 'down', 'left'];
 
@@ -46,6 +49,8 @@ export function FlowView() {
   const onMeasureWidth = useCallback((id: Id, w: number) => setWidths((m) => (Math.abs((m[id] ?? 0) - w) < 1 ? m : { ...m, [id]: w })), []);
   const compared = useFlowDiff();
   const presenting = useStore((s) => s.presentStep !== null);
+  // Picture files dragged over the flow: dropped, they go to the import dialog.
+  const [dropping, setDropping] = useState(false);
   const merged = useFlowMerged() && !presenting;
   const focus = useFlowFocus();
   if (!flow) return null;
@@ -69,7 +74,25 @@ export function FlowView() {
 
   return (
     <div className="board-zoom" style={{ zoom } as CSSProperties}>
-      <div className="flow-doc" ref={boardRef} style={{ width: Math.max(size.w, 640) }}>
+      <div
+        className={cls('flow-doc', dropping && 'is-shot-drop')}
+        ref={boardRef}
+        style={{ width: Math.max(size.w, 640) }}
+        onDragOver={(e) => {
+          if (presenting || !draggedFiles(e)) return;
+          e.preventDefault();
+          setDropping(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+        }}
+        onDrop={(e) => {
+          if (!draggedFiles(e)) return;
+          e.preventDefault();
+          setDropping(false);
+          useShotUi.getState().startImport(Array.from(e.dataTransfer.files));
+        }}
+      >
       <FlowHeader flow={flow} />
       <FlowBrief flow={flow} />
       <FlowPresentationFocus />
@@ -342,6 +365,17 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
   const compared = useFlowDiff();
   const change = compared?.diff.changes[node.id];
   const before = compared?.diff.before[node.id];
+  const shotFormat = useStore((s) => fs.flowShotFormat(activeFlow(s) ?? { nodes: [], links: [], styles: {} }));
+  // Presenting a column, the captures show large beside the flow, not on the cards.
+  const shotsHidden = useStore((s) => !!activeFlow(s)?.hideShots || (s.presentStep ?? -1) >= 0);
+  const presentingCard = useStore((s) => s.presentStep !== null);
+  const holdsShot = fs.canHoldShot(node);
+  const [shotOver, setShotOver] = useState(false);
+  const loadShot = async (file: File | undefined) => {
+    if (!file || !holdsShot) return;
+    const img = await readShot(file, t('busy.image'));
+    if (img) applyFlow((f) => fs.setNodeShot(f, node.id, img));
+  };
 
   const add = (dir: fo.Direction) => {
     let id: string | null = null;
@@ -395,7 +429,7 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
   return (
     <div
       ref={ref}
-      className={cls('box flow-card', `flow-${node.kind}`, b.selected && 'is-selected', drop.over && 'is-drop-target', dimmed && 'is-dimmed', change ? `diff-${change}` : compared && 'diff-same')}
+      className={cls('box flow-card', `flow-${node.kind}`, b.selected && 'is-selected', (drop.over || shotOver) && 'is-drop-target', node.img && holdsShot && !shotsHidden && 'has-shot', dimmed && 'is-dimmed', change ? `diff-${change}` : compared && 'diff-same')}
       style={{
         left: box.x,
         top: box.y,
@@ -407,6 +441,41 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
       data-node={node.id}
       data-reveal={node.col}
       {...drop.props}
+      onPaste={
+        holdsShot
+          ? (e) => {
+              const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
+              if (!file) return;
+              e.preventDefault();
+              loadShot(file);
+            }
+          : undefined
+      }
+      onDragOver={
+        holdsShot && !presentingCard
+          ? (e) => {
+              if (!draggedFiles(e)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              setShotOver(true);
+            }
+          : undefined
+      }
+      onDragLeave={holdsShot ? () => setShotOver(false) : undefined}
+      onDrop={
+        holdsShot
+          ? (e) => {
+              if (!draggedFiles(e)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              setShotOver(false);
+              const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith('image/'));
+              // One picture goes on this card; several are matched with the flow's cards.
+              if (files.length === 1) loadShot(files[0]);
+              else if (files.length > 1) useShotUi.getState().startImport(files);
+            }
+          : undefined
+      }
       onPointerEnter={compared ? () => showTwin(node.id, 'target', true) : undefined}
       onPointerLeave={compared ? () => showTwin(node.id, 'target', false) : undefined}
       onClick={(e) => {
@@ -463,6 +532,8 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
             }}
           />
           {change && before !== undefined && <BeforeText text={before} />}
+          {node.img && holdsShot && !shotsHidden && <FlowShot node={node} format={shotFormat} onReplace={loadShot} />}
+          {node.img && holdsShot && shotsHidden && !presentingCard && <ShotChip node={node} />}
         </div>
       )}
       {!pill && (

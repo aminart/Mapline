@@ -265,7 +265,17 @@ export interface FlowNode {
   note?: string;
   /** The note has been dealt with: listed apart in the comments panel. */
   noteResolved?: boolean;
+  /**
+   * A mock-up of the screen behind the card (a frame exported from a design
+   * tool), as a data URL stored in the project file.
+   */
+  img?: string;
+  /** 'cover' fills the card's frame; unset shows the whole image. */
+  imgFit?: SceneFit;
 }
+
+/** Shape of the frame every capture of a flow is shown in. */
+export type FlowShotFormat = '16:9' | '4:3' | '1:1' | '3:4' | '9:16';
 
 /** An arrow between two cards; choices label theirs ("Yes", "No"…). */
 export interface FlowLink {
@@ -306,6 +316,10 @@ export interface Flow {
   /** Free text above the cards (the flow's goals, say), and its title; the translated default when unset. */
   brief?: string;
   briefTitle?: string;
+  /** Shape of the cards' captures; FLOW_SHOT_FORMAT when unset. */
+  shotFormat?: FlowShotFormat;
+  /** The captures are kept but not drawn on the cards (a small button still opens each). */
+  hideShots?: boolean;
 }
 
 export interface FlowDoc {
