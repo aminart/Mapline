@@ -26,6 +26,29 @@ export interface ReleaseNotes {
  */
 export const RELEASE_NOTES: ReleaseNotes[] = [
   {
+    version: '1.14.0',
+    summary: {
+      fr: 'Glissez vos maquettes (des frames Figma, par exemple) dans un Flow pour le relire écran par écran.',
+      en: 'Drop your mock-ups (Figma frames, say) into a flow to review it screen by screen.',
+    },
+    items: [
+      {
+        title: { fr: 'Captures dans le Flow', en: 'Captures in flows' },
+        text: {
+          fr: 'Glissez les images exportées sur le Flow, ou menu Écrans › Importer des écrans : chacune va sur la carte du même nom. Une image se colle aussi (Ctrl/⌘+V) sur une carte, et s’ouvre en grand d’un clic.',
+          en: 'Drop the exported images on the flow, or Screens › Import screens: each goes on the card with the same name. You can also paste an image (Ctrl/⌘+V) on a card, and open it large with a click.',
+        },
+      },
+      {
+        title: { fr: 'Présentation', en: 'Presentation' },
+        text: {
+          fr: 'Colonne par colonne, les captures de la colonne s’affichent en grand à côté du Flow, dans l’app comme dans l’export HTML.',
+          en: 'Column by column, the column’s captures show large beside the flow, in the app as in the HTML export.',
+        },
+      },
+    ],
+  },
+  {
     version: '1.13.0',
     summary: {
       fr: 'Copier un onglet vers un autre projet, réordonner les onglets, et une arborescence plus légère à manier.',
