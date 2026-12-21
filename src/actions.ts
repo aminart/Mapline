@@ -24,6 +24,7 @@ import { uid } from './model/ops';
 import { makeTarget } from './model/states';
 import { collectNotes, normalizePhases, phaseIndexOf } from './model/ops';
 import { flowColumns, flowStepName } from './model/flow';
+import { columnShots } from './model/flowShots';
 import { flowsDetailing } from './model/links';
 import { boundsOf, captureForHtml, captureSitemapForHtml, presentationHtml, type HtmlDoc } from './lib/exportHtml';
 
@@ -588,12 +589,15 @@ async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
           const columns = flowColumns(doc.flow);
           base.columns = columns.map((col, i) => {
             const rects = c.columns.get(col) ?? [];
+            // The column's captures, shown large beside the flow as in the app.
+            const shots = columnShots(doc.flow, col).map((n) => ({ src: n.img!, name: n.text.trim().split('\n')[0] || t('doc.unnamed') }));
             return {
               col,
               kicker: `${prefix}${t('present.step', { n: i + 1, total: columns.length })}`,
               name: flowStepName(doc.flow, col) || label,
               rects,
               box: boundsOf(rects),
+              ...(shots.length ? { shots } : {}),
             };
           });
           if (columns.length > 0) {
@@ -678,6 +682,7 @@ async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
       next: t('present.next'),
       fullscreen: t('present.fullscreen'),
       hint: t('present.htmlHint'),
+      shots: t('shot.present'),
       noscript: t('present.noscript'),
     },
     docs,

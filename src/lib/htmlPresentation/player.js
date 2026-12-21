@@ -23,6 +23,7 @@
   var kicker = bar.querySelector('.present-kicker');
   var name = bar.querySelector('.present-name');
   var flows = bar.querySelector('.present-flows');
+  var shotsPanel = document.querySelector('.present-shots');
 
   var state = { doc: 0, step: -1 };
   var built = null;
@@ -221,6 +222,38 @@
     });
   }
 
+  /** The captures of the flow's column shown, if any. */
+  function shotsShown() {
+    var d = docs[state.doc];
+    if (d.kind !== 'flow' || state.step < 0) return [];
+    return d.columns[state.step].shots || [];
+  }
+
+  /** Width the column's captures take on the right of the window. */
+  function shotsWidth() {
+    return shotsShown().length ? Math.min(window.innerWidth * 0.44, 760) : 0;
+  }
+
+  /** The column's captures, large, beside the flow. */
+  function paintShots() {
+    if (!shotsPanel) return;
+    var shots = shotsShown();
+    shotsPanel.textContent = '';
+    shotsPanel.hidden = !shots.length;
+    shotsPanel.style.width = shots.length ? shotsWidth() - 32 + 'px' : '';
+    shots.forEach(function (s) {
+      var fig = el('figure', 'present-shot');
+      var img = el('img');
+      img.src = url(s.src);
+      img.alt = s.name;
+      var cap = el('figcaption');
+      cap.textContent = s.name;
+      fig.appendChild(img);
+      fig.appendChild(cap);
+      shotsPanel.appendChild(fig);
+    });
+  }
+
   function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
   }
@@ -234,7 +267,8 @@
   /** Zoom and position, as the app shows the document in its window. */
   function frame(animate) {
     var d = docs[state.doc];
-    var vw = window.innerWidth;
+    // A flow's column with captures: they take the right of the window.
+    var vw = window.innerWidth - shotsWidth();
     var vh = window.innerHeight;
     var step = state.step;
     var z;
@@ -309,6 +343,7 @@
       frame(true);
     }
     label();
+    paintShots();
     try {
       history.replaceState(null, '', '#' + (doc + 1) + '-' + (step + 1));
     } catch (e) {

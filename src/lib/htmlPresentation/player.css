@@ -211,3 +211,45 @@ button {
     transition: none;
   }
 }
+
+/* A flow's column: its captures, large, on the right. */
+.present-shots {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  bottom: 96px;
+  z-index: 5;
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e4ec;
+  box-shadow: 0 12px 40px rgba(20, 24, 32, 0.12);
+}
+.present-shots[hidden] {
+  display: none;
+}
+.present-shot {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.present-shot img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f5f6f9;
+}
+.present-shot figcaption {
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

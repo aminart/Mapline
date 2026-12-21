@@ -18,7 +18,7 @@ async function clinicFile(path: string) {
   const project = JSON.parse(await readFile(clinic, 'utf8'));
   const flow = project.docs.find((d: { kind: string }) => d.kind === 'flow').flow;
   flow.source = { docId: 'map1', kind: 'step', id: 's1' };
-  flow.nodes.push({ id: 'n3', kind: 'decision', col: 2, row: 0, text: 'Créneau libre ?' }, { id: 'n4', kind: 'end', col: 3, row: 0, text: 'RDV confirmé' });
+  flow.nodes.push({ id: 'n3', kind: 'decision', col: 2, row: 0, text: 'Créneau libre ?', img: `data:image/png;base64,${PNG}` }, { id: 'n4', kind: 'end', col: 3, row: 0, text: 'RDV confirmé' });
   flow.links.push({ id: 'l2', from: 'n2', to: 'n3' }, { id: 'l3', from: 'n3', to: 'n4', label: 'Oui' });
   // Two arrows on the first map, and a picture in its storyboard.
   const map = project.docs[0].map;
@@ -105,7 +105,12 @@ test('exports the presentation as one HTML page that presents without the app or
   await page.keyboard.press('ArrowRight');
   await expect(name).toHaveText('Créneau libre ?');
   await expect(page.locator('.doc .label')).toHaveClass(/is-off/);
+  // The column's capture, large, beside the flow.
+  await expect(page.locator('.present-shots')).toBeVisible();
+  await expect(page.locator('.present-shots figcaption')).toHaveText('Créneau libre ?');
+  await expect(page.locator('.present-shots img')).toHaveJSProperty('complete', true);
   await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.present-shots')).toBeHidden();
   await expect(page.locator('.doc .label')).not.toHaveClass(/is-off/);
   await expect(page.locator('.doc .label')).toHaveText('Oui');
 

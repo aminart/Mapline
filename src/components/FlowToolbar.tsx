@@ -9,6 +9,8 @@ import type { Flow, FlowNode } from '../model/types';
 import { TagManager } from './FormatToolbar';
 import { cls } from './cls';
 import { TargetButton } from './StateBar';
+import { ScreensMenu, ShotMenu } from './FlowShots';
+import { canHoldShot } from '../model/flowShots';
 import { ArrowControls, ColorMenu, KindMenu, ResetButton, ToolMenu, ToolModes } from './ToolControls';
 
 /** Flow tools: select or connect, tags, and the selected card or arrow. */
@@ -37,7 +39,10 @@ export function FlowToolbar() {
       ) : sel?.startsWith('flink:') ? (
         <LinkControls flow={flow} id={sel.slice('flink:'.length)} />
       ) : (
-        <span className="hint">{t('flow.hint')}</span>
+        <>
+          <ScreensMenu flow={flow} />
+          <span className="hint">{t('flow.hint')}</span>
+        </>
       )}
       <TargetButton />
     </div>
@@ -122,6 +127,12 @@ function NodeControls({ flow, id }: { flow: Flow; id: string }) {
           <ColorMenu label={t('tool.fill')} list={FILL_SWATCHES} value={cur.bg} variant="fill" onPick={(bg, live) => set({ bg }, live)} />
           <ColorMenu label={t('tool.border')} list={BORDER_SWATCHES} value={cur.bc} variant="border" onPick={(bc, live) => set({ bc }, live)} />
           <ColorMenu label={t('flow.topLine')} list={[accent, ...BORDER_SWATCHES.filter((c) => c !== accent && c !== BORDER_SWATCHES[0])]} value={flowCardTop(custom, accent)} variant="top" onPick={(top, live) => set({ top: top === accent && !custom?.bc ? undefined : top }, live)} />
+        </>
+      )}
+      {canHoldShot(node) && (
+        <>
+          <div className="divider" />
+          <ShotMenu node={node} />
         </>
       )}
       {!editable && (

@@ -1,0 +1,302 @@
+/* Mapline Copyright (C) 2026 Albane Minart
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Captures of the screens behind a flow's cards */
+
+.flow-shot {
+  position: relative;
+  flex: none;
+  margin: 0 10px 10px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--line-soft);
+}
+.flow-shot-open {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.flow-shot-img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.flow-shot.is-whole .flow-shot-img {
+  object-fit: contain;
+}
+/* A dozen pixels stretched over the frame: a soft blur of the picture behind it. */
+.flow-shot-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.55;
+}
+.flow-shot-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  /* Over the hovered card only, so that they do not hide the screens. */
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.flow-card:hover .flow-shot-actions,
+.flow-shot-actions:focus-within {
+  opacity: 1;
+}
+.flow-shot-chip {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 22px;
+  margin: 0 0 8px 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  cursor: zoom-in;
+}
+.flow-shot-chip:hover {
+  background: var(--chip-hover);
+}
+/* Picture files dragged over the flow. */
+.flow-doc.is-shot-drop .flow {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+}
+
+/* The import dialog */
+.shot-import {
+  width: min(820px, calc(100vw - 32px));
+}
+.shot-rows {
+  display: flex;
+  flex-direction: column;
+  max-height: min(52vh, 520px);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.shot-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) minmax(180px, 280px);
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.shot-row-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-top: 0;
+  background: var(--sunken);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.shot-thumb {
+  width: 40px;
+  height: 52px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--line-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.shot-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.shot-file {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.shot-file-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.shot-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.shot-note.is-warn {
+  color: var(--amber-ink);
+}
+.shot-select {
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.shot-select.is-warn {
+  border-color: var(--amber);
+}
+.shot-format {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.shot-format .segmented button {
+  height: 30px;
+  padding: 0 10px;
+}
+.shot-local {
+  margin-right: auto;
+  align-self: center;
+}
+.shot-menu {
+  gap: 4px;
+  max-width: 300px;
+}
+.shot-menu .file-label {
+  display: flex;
+  align-items: center;
+}
+.shot-menu .segmented button {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.shot-menu .hint {
+  font-size: 12px;
+  padding: 4px 10px 2px;
+}
+.menu-label {
+  padding: 6px 10px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* A capture opened large */
+.shot-viewer {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 24px 24px 96px;
+  box-sizing: border-box;
+  border: 0;
+  background: rgba(16, 18, 24, 0.9);
+  display: none;
+}
+.shot-viewer[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.shot-viewer::backdrop {
+  background: transparent;
+}
+.shot-viewer-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+  background: #fff;
+}
+.shot-viewer-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: #191b20;
+  color: #fff;
+}
+.shot-viewer-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  max-width: 420px;
+  padding: 0 6px;
+}
+
+/* Presenting a column: its captures, large, on the right */
+.app {
+  --present-shots-w: min(44vw, 760px);
+}
+.app.has-present-shots .canvas {
+  padding-right: var(--present-shots-w);
+  scroll-padding-right: var(--present-shots-w);
+}
+.present-shots {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  bottom: 96px;
+  width: calc(var(--present-shots-w) - 32px);
+  z-index: 30;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 16px;
+  padding: 16px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 40px rgba(20, 24, 32, 0.12);
+}
+.present-shot {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.present-shot-open {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sunken);
+  cursor: zoom-in;
+}
+.present-shot-open img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.present-shot figcaption {
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
