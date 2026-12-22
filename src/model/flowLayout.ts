@@ -49,6 +49,39 @@ export const DIAMOND_TEXT = 0.58;
 /** Height of the diamond a text of height `text` fits in: its corners may graze the edges, lines are seldom full. */
 export const diamondHeight = (text: number) => Math.max(FLOW.choiceH, Math.ceil(text / (1.06 - DIAMOND_TEXT)));
 
+/** Length of each edge taken by the round of a diamond's corners. */
+const DIAMOND_ROUND = 22;
+
+/**
+ * The outline of a rounded diamond in a `w` × `h` box, `inset` pixels within
+ * its edges (outside them when negative): for each corner, clockwise from the
+ * left one, where its curve starts, the point it bends towards, where it ends.
+ */
+export function diamondCorners(w: number, h: number, inset = 0): [Point, Point, Point][] {
+  const k = Math.hypot(w, h);
+  const [dx, dy] = [(inset * k) / h, (inset * k) / w];
+  const tips: Point[] = [[dx, h / 2], [w / 2, dy], [w - dx, h / 2], [w / 2, h - dy]];
+  const toward = (a: Point, b: Point): Point => {
+    const t = Math.min(0.5, DIAMOND_ROUND / Math.hypot(b[0] - a[0], b[1] - a[1]));
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  };
+  return tips.map((tip, i) => [toward(tip, tips[(i + 3) % 4]), tip, toward(tip, tips[(i + 1) % 4])]);
+}
+
+type Point = [number, number];
+
+/**
+ * How far inside its box a diamond's edge is, `along` pixels from a point of
+ * it: `half` is the half of the side that point is on, `depth` the distance
+ * from the point to the centre.
+ */
+export function diamondEdge(along: number, half: number, depth: number): number {
+  const edge = Math.hypot(half, depth);
+  const [a, c] = [(DIAMOND_ROUND * half) / edge, (DIAMOND_ROUND * depth) / edge];
+  const o = Math.min(half, Math.abs(along));
+  return o < a ? (c * (1 + (o / a) ** 2)) / 2 : (depth * o) / half;
+}
+
 /** What hangs below a choice's diamond is measured apart from its text. */
 export const footKey = (id: Id) => `${id}:foot`;
 

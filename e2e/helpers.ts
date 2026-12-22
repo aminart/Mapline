@@ -68,7 +68,7 @@ export async function arrowsOverCards(page: Page, cardSelector = '.persona-grid 
         for (const c of cards) {
           const b = c.box;
           const r = c.diamond;
-          if (r && y < r.bottom && Math.abs(x - r.x - r.width / 2) / (r.width / 2) + Math.abs(y - r.y - r.height / 2) / (r.height / 2) > 0.95) continue;
+          if (r && y < r.bottom && Math.abs(x - r.x - r.width / 2) / (r.width / 2) + Math.abs(y - r.y - r.height / 2) / (r.height / 2) > 0.9) continue;
           // A few pixels in from the edge, where arrows start and end.
           if (x > b.left + 3 && x < b.right - 3 && y > b.top + 3 && y < b.bottom - 3) {
             const problem = `arrow ${i} over "${c.text}"`;

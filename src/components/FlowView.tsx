@@ -597,7 +597,7 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
         </div>
       ) : choice ? (
         <>
-          <Diamond w={box.w} h={box.diamond ?? box.h} custom={b.custom} top={flowCardTop(b.custom, accent)} ring={b.selected ? 'selected' : change} />
+          <Diamond w={box.w} h={box.diamond ?? box.h} custom={b.custom} ring={b.selected ? 'selected' : change} />
           <div className="flow-diamond-body" style={{ height: box.diamond }}>
             {change && <ChangeTag change={change} />}
             {badges}

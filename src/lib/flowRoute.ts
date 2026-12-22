@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Flow, FlowLink, FlowNode, Id } from '../model/types';
-import { FLOW, cellBox, nodeBox, type Box, type FlowLayout } from '../model/flowLayout';
+import { FLOW, cellBox, diamondEdge, nodeBox, type Box, type FlowLayout } from '../model/flowLayout';
 import { DIAMOND_REACH, horizontal, routeOrthogonal, simplify, type Point, type Side } from './orthoRoute';
 
 
@@ -46,12 +46,12 @@ function ontoDiamond(p: Point, next: Point, box: Box): Point {
   const [rx, ry] = [box.w / 2, box.diamond / 2];
   const [cx, cy] = [box.x + rx, box.y + ry];
   if (Math.abs(p[1] - next[1]) < 0.5) {
-    const dx = rx * (1 - Math.min(1, Math.abs(p[1] - cy) / ry));
+    const dx = rx - diamondEdge(p[1] - cy, ry, rx);
     return [next[0] < p[0] ? cx - dx : cx + dx, p[1]];
   }
   // Out of what hangs below the diamond, not of the diamond itself.
   if (next[1] > p[1] && box.h > box.diamond + 0.5) return p;
-  const dy = ry * (1 - Math.min(1, Math.abs(p[0] - cx) / rx));
+  const dy = ry - diamondEdge(p[0] - cx, rx, ry);
   return [p[0], next[1] < p[1] ? cy - dy : cy + dy];
 }
 

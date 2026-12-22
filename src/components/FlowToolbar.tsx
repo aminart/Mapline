@@ -127,7 +127,8 @@ function NodeControls({ flow, id }: { flow: Flow; id: string }) {
           <div className="divider" />
           <ColorMenu label={t('tool.fill')} list={FILL_SWATCHES} value={cur.bg} variant="fill" onPick={(bg, live) => set({ bg }, live)} />
           <ColorMenu label={t('tool.border')} list={BORDER_SWATCHES} value={cur.bc} variant="border" onPick={(bc, live) => set({ bc }, live)} />
-          <ColorMenu label={t('flow.topLine')} list={[accent, ...BORDER_SWATCHES.filter((c) => c !== accent && c !== BORDER_SWATCHES[0])]} value={flowCardTop(custom, accent)} variant="top" onPick={(top, live) => set({ top: top === accent && !custom?.bc ? undefined : top }, live)} />
+          {/* A choice's diamond has no top edge. */}
+          {node.kind !== 'choice' && <ColorMenu label={t('flow.topLine')} list={[accent, ...BORDER_SWATCHES.filter((c) => c !== accent && c !== BORDER_SWATCHES[0])]} value={flowCardTop(custom, accent)} variant="top" onPick={(top, live) => set({ top: top === accent && !custom?.bc ? undefined : top }, live)} />}
         </>
       )}
       {canHoldShot(node) && (

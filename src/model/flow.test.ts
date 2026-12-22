@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import * as fo from './flow';
-import { FLOW, cellBox, flowLayout, nodeBox } from './flowLayout';
+import { FLOW, cellBox, diamondEdge, flowLayout, nodeBox } from './flowLayout';
 import { routeFlow } from '../lib/flowRoute';
 import type { Flow, FlowNode } from './types';
 
@@ -175,7 +175,8 @@ const onEdge = ([x, y]: [number, number], b: { x: number; y: number; w: number; 
 const touches = (p: [number, number], b: ReturnType<typeof nodeBox>) => {
   if (!b.diamond) return onEdge(p, b);
   const [rx, ry] = [b.w / 2, b.diamond / 2];
-  return Math.abs(Math.abs(p[0] - b.x - rx) / rx + Math.abs(p[1] - b.y - ry) / ry - 1) < 0.01;
+  const [dx, dy] = [Math.abs(p[0] - b.x - rx), Math.abs(p[1] - b.y - ry)];
+  return Math.abs(rx - dx - diamondEdge(dy, ry, rx)) < 0.01 || Math.abs(ry - dy - diamondEdge(dx, rx, ry)) < 0.01;
 };
 /** A route without its ends: those that stop on a diamond enter its box. */
 const between = (points: [number, number][], own: boolean, box: ReturnType<typeof nodeBox>) => !(own && box.diamond) && crosses(points, box);
@@ -314,7 +315,8 @@ describe('choices as diamonds', () => {
     expect(box.h).toBe(box.diamond! + 200);
     const routed = routeFlow(flow, layout);
     const into = routed.find((r) => r.link.to === choice.id)!.points;
-    expect(into[into.length - 1]).toEqual([box.x, box.y + box.diamond! / 2]);
+    expect(into[into.length - 1][1]).toBe(box.y + box.diamond! / 2);
+    expect(touches(into[into.length - 1], box)).toBe(true);
     expect(touches(routed.find((r) => r.link.to === yes.id)!.points[0], box)).toBe(true);
   });
 

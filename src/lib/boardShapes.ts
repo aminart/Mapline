@@ -131,16 +131,13 @@ export function boardShapes(board: HTMLElement): Shape[] {
   return shapes;
 }
 
-/** A flow's choice: its diamond, and the accent along its upper edges. */
+/** A flow's choice: its diamond. */
 function diamondOf(el: HTMLElement, r: { x: number; y: number; w: number; h: number }, shapes: Shape[]) {
   const fill = el.querySelector('.flow-diamond-fill');
-  const top = el.querySelector('.flow-diamond-top');
-  if (!fill || !top) return;
-  const line = parseColor(getComputedStyle(fill).stroke);
-  shapes.push({ kind: 'box', ...r, fill: parseColor(getComputedStyle(fill).fill), line: line && { color: line, width: 1.5, dash: false }, radius: 0, ellipse: false, diamond: true });
-  const color = parseColor(getComputedStyle(top).stroke);
-  const mid = r.y + r.h / 2;
-  if (color) shapes.push({ kind: 'line', points: [{ x: r.x, y: mid }, { x: r.x + r.w / 2, y: r.y }, { x: r.x + r.w, y: mid }], color, dash: false, width: 3, head: false });
+  if (!fill) return;
+  const style = getComputedStyle(fill);
+  const line = parseColor(style.stroke);
+  shapes.push({ kind: 'box', ...r, fill: parseColor(style.fill), line: line && { color: line, width: 1.25, dash: false }, radius: 0, ellipse: false, diamond: true });
 }
 
 const isRound = (el: HTMLElement | null) => {

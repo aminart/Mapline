@@ -184,7 +184,7 @@ export function BaseCard(props: {
     >
       {choice ? (
         <>
-          <Diamond w={box.w} h={box.diamond ?? box.h} custom={custom} top={shown(top, 'line')} ring={change === 'added' ? undefined : change} removed={change === 'removed'} />
+          <Diamond w={box.w} h={box.diamond ?? box.h} custom={custom} ring={change === 'added' ? undefined : change} removed={change === 'removed'} />
           <div className="flow-diamond-body" style={{ height: box.diamond }}>
             {tag}
             <div className="flow-diamond-text" style={{ width: `${DIAMOND_TEXT * 100}%` }} ref={content}>

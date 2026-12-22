@@ -428,7 +428,7 @@ test('draws choices as diamonds, their arrows on the edges, their text inside', 
   const off = await page.evaluate(() => {
     const el = document.querySelector('.flow .flow-choice')!;
     const r = el.querySelector('.flow-diamond')!.getBoundingClientRect();
-    const near = (p: DOMPoint) => Math.abs(Math.abs(p.x - r.x - r.width / 2) / (r.width / 2) + Math.abs(p.y - r.y - r.height / 2) / (r.height / 2) - 1) < 0.03;
+    const near = (p: DOMPoint) => Math.abs(Math.abs(p.x - r.x - r.width / 2) / (r.width / 2) + Math.abs(p.y - r.y - r.height / 2) / (r.height / 2) - 1) < 0.09;
     return Array.from(document.querySelectorAll<SVGPathElement>('.flow .link-line')).filter((path) => {
       const at = (l: number) => {
         const p = path.getPointAtLength(l);
