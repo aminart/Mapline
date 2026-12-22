@@ -299,3 +299,40 @@
 .export-docs {
   margin-bottom: 16px;
 }
+
+/* What a presentation would miss */
+.export-check {
+  margin: 0 0 16px;
+}
+.export-check.is-ok {
+  font-size: 13px;
+  color: var(--green-ink);
+}
+.export-check ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 190px;
+  margin: 0 0 6px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.export-check-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--amber-line);
+  border-radius: 8px;
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.export-check-item:hover {
+  border-color: var(--choice-line);
+}

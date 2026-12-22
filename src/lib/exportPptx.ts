@@ -66,7 +66,7 @@ function addShapes(pptx: Pptx, slide: PptxSlide, shapes: Shape[], place: { x: nu
   const at = (s: { x: number; y: number; w: number; h: number }) => ({ x: place.x + s.x * k, y: place.y + s.y * k, w: Math.max(0.01, s.w * k), h: Math.max(0.01, s.h * k) });
   for (const s of shapes) {
     if (s.kind === 'box') {
-      const shape = s.ellipse ? pptx.ShapeType.ellipse : s.radius > 0.5 ? pptx.ShapeType.roundRect : pptx.ShapeType.rect;
+      const shape = s.diamond ? pptx.ShapeType.diamond : s.ellipse ? pptx.ShapeType.ellipse : s.radius > 0.5 ? pptx.ShapeType.roundRect : pptx.ShapeType.rect;
       slide.addShape(shape, {
         ...at(s),
         fill: s.fill ? { color: s.fill.hex, transparency: transparency(s.fill.alpha) } : { type: 'none' },

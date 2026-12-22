@@ -69,9 +69,9 @@ export const ChevronDown = ({ size = 14 }: P) => (
   </Svg>
 );
 /** A decision point, as on choice cards. */
-export const DiamondIcon = ({ size = 14 }: P) => (
+export const DiamondIcon = ({ size = 14, filled }: P & { filled?: boolean }) => (
   <Svg size={size}>
-    <path d="M12 3l9 9-9 9-9-9z" />
+    <path d="M12 3l9 9-9 9-9-9z" fill={filled ? 'currentColor' : 'none'} />
   </Svg>
 );
 export const UndoIcon = ({ size = 18 }: P) => (

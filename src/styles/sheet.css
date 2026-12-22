@@ -383,6 +383,10 @@ body.is-resizing * {
   align-items: center;
   gap: 6px;
 }
+.sheet-link-pick {
+  width: auto;
+  height: 32px;
+}
 
 /* Sheet preview beside the mission map */
 

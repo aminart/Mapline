@@ -4,7 +4,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { activeFlow, useStore, useT } from '../store';
 import * as fo from '../model/flow';
-import { cellBox, flowLayout, flowSize, nodeBox, type FlowLayout } from '../model/flowLayout';
+import { DIAMOND_TEXT, cellBox, flowLayout, flowSize, footKey, nodeBox, type FlowLayout } from '../model/flowLayout';
 import { projectPersonas } from '../model/project';
 import type { Id } from '../model/types';
 import { NoteButton, TagRow, TagSuggestions } from './CardExtras';
@@ -31,6 +31,7 @@ import { pillColors, shown } from '../lib/shownColor';
 import * as fs from '../model/flowShots';
 import { draggedFiles, useShotUi } from '../shotUi';
 import { FlowShot, ShotChip, readShot } from './FlowShots';
+import { Diamond } from './Diamond';
 
 const DIRECTIONS: fo.Direction[] = ['up', 'right', 'down', 'left'];
 
@@ -299,7 +300,12 @@ function ArrowExtras({ routed, change, reveal }: { routed: RoutedLink; change?: 
   const color = shown(link.color ?? LINK_COLORS[0], 'line');
   // The label near the start (choices name their branches), the ⊕ halfway.
   const at = pointAlong(points, link.label ? 0.25 : 0.5);
-  const mid = pointAlong(points, link.label ? 0.6 : 0.5);
+  const unanswered = useStore((s) => {
+    const f = activeFlow(s);
+    return !link.label?.trim() && !!f && s.presentStep === null && fo.unansweredLinks(f).some((l) => l.id === link.id);
+  });
+  const short = points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]), 0) < 150;
+  const mid = pointAlong(points, link.label || unanswered ? 0.6 : 0.5);
   const insert = (kind: FlowNodeKind) => {
     let id: string | null = null;
     applyFlow((f) => {
@@ -317,7 +323,9 @@ function ArrowExtras({ routed, change, reveal }: { routed: RoutedLink; change?: 
           {link.label}
         </button>
       )}
-      <div className={cls('flow-insert no-export', menu && 'is-open')} style={{ left: mid.x, top: mid.y }}>
+      {unanswered && <AnswerPrompt linkId={link.id} under={sel === `node:${link.from}`} at={pointAlong(points, short ? 0.5 : 0.25)} />}
+      {/* No room for both on a short arrow: the answer first. */}
+      {!(unanswered && short) && <div className={cls('flow-insert no-export', menu && 'is-open')} style={{ left: mid.x, top: mid.y }}>
         <button className="flow-insert-btn" aria-label={t('flow.insertHere')} title={t('flow.insertHere')} onClick={() => setMenu(!menu)}>
           <PlusIcon size={12} />
         </button>
@@ -331,8 +339,55 @@ function ArrowExtras({ routed, change, reveal }: { routed: RoutedLink; change?: 
             </button>
           </div>
         )}
-      </div>
+      </div>}
     </>
+  );
+}
+
+/** On a choice's branch without an answer: a mark, and the answers to pick from. `under` the + of its choice while that one is selected. */
+function AnswerPrompt({ linkId, at, under }: { linkId: Id; at: { x: number; y: number }; under: boolean }) {
+  const t = useT();
+  const applyFlow = useStore((s) => s.applyFlow);
+  // Opened from its own click, or from the export's list of what is missing.
+  const open = useStore((s) => s.sel === `flink:${linkId}`);
+  const select = useStore((s) => s.select);
+  const [draft, setDraft] = useState('');
+  const answer = (label: string) => {
+    if (label.trim()) applyFlow((f) => fo.updateFlowLink(f, linkId, { label: label.trim() }));
+  };
+  const taken = useStore((s) => {
+    const f = activeFlow(s);
+    const from = f?.links.find((l) => l.id === linkId)?.from;
+    return (f?.links ?? []).filter((l) => l.from === from).map((l) => l.label?.trim().toLowerCase()).join('\n');
+  }).split('\n');
+  const offered = [t('flow.yes'), t('flow.no')].filter((x) => !taken.includes(x.toLowerCase()));
+  return (
+    <div className={cls('flow-answer no-export', open && 'is-open', under && 'is-under')} style={{ left: at.x, top: at.y }}>
+      <button className="flow-answer-mark" title={t('flow.answer.missing')} aria-expanded={open} onClick={() => select(open ? null : `flink:${linkId}`)}>
+        {t('flow.answer.mark')}
+      </button>
+      {open && (
+        <div className="flow-insert-menu">
+          {offered.map((x) => (
+            <button key={x} className="btn btn-sm" onClick={() => answer(x)}>
+              {x}
+            </button>
+          ))}
+          <input
+            className="text-field flow-answer-input"
+            aria-label={t('flow.answer.other')}
+            placeholder={t('flow.answer.other')}
+            value={draft}
+            maxLength={40}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') answer(draft);
+            }}
+            onBlur={() => answer(draft)}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -351,6 +406,8 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
   const tagFilter = useStore((s) => s.tagFilter);
   const tagColors = useStore((s) => activeFlow(s)?.tagColors);
   const content = useRef<HTMLDivElement>(null);
+  // Below a choice's diamond: its tags, its capture.
+  const foot = useRef<HTMLDivElement>(null);
   const box = nodeBox(node, layout);
   const flowPersona = useStore((s) => activeFlow(s)?.personaId);
   const allPersonas = projectPersonas(project);
@@ -362,6 +419,7 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
   const dimmed = tagFilter.length > 0 && !tags.some((tag) => tagFilter.includes(tag.toLowerCase()));
   const accent = persona ? personaAccent(persona.persona.color, persona.style).accent : node.kind === 'choice' ? '#A16207' : '#2F55D4';
   const pill = node.kind === 'start' || node.kind === 'end';
+  const choice = node.kind === 'choice';
   const compared = useFlowDiff();
   const change = compared?.diff.changes[node.id];
   const before = compared?.diff.before[node.id];
@@ -399,16 +457,21 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
 
   // The text area grows with its text; the card reports the height it needs.
   const noText = useRef<HTMLTextAreaElement>(null);
-  useFitText(pill ? noText : b.ref, [node.text, b.text.fontFamily, b.text.fontSize, b.text.fontWeight]);
+  useFitText(pill ? noText : b.ref, [node.kind, node.text, b.text.fontFamily, b.text.fontSize, b.text.fontWeight]);
   useLayoutEffect(() => {
     const el = content.current;
     if (!el) return;
-    const report = () => onMeasure(node.id, el.offsetHeight);
+    const below = foot.current;
+    const report = () => {
+      onMeasure(node.id, el.offsetHeight);
+      if (below) onMeasure(footKey(node.id), below.offsetHeight);
+    };
     report();
     const ro = new ResizeObserver(report);
     ro.observe(el);
+    if (below) ro.observe(below);
     return () => ro.disconnect();
-  }, [node.id, pill, onMeasure]);
+  }, [node.id, node.kind, onMeasure]);
   // A pill as wide as its text on one line, up to its cell.
   const placeholder = t(pill ? `flow.kind.${node.kind}` : node.kind === 'choice' ? 'flow.choicePlaceholder' : 'flow.activityPlaceholder');
   useLayoutEffect(() => {
@@ -426,6 +489,49 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
     document.fonts?.ready.then(measure);
   }, [b.ref, node.id, node.text, pill, placeholder, onMeasureWidth]);
 
+  const badges = own.length > 0 && (
+    <span className="flow-personas" title={own.map((p) => p.persona.name || t('doc.unnamed')).join(', ')}>
+      {own.map((p) => (
+        <span key={p.persona.id} className="flow-persona" style={{ background: personaAccent(p.persona.color, p.style).accent }} aria-label={p.persona.name || t('doc.unnamed')}>
+          {p.photo ? <img src={p.photo} alt="" /> : (p.persona.name || '?').charAt(0).toUpperCase()}
+        </span>
+      ))}
+    </span>
+  );
+  const text = (
+    <textarea
+      ref={b.ref}
+      rows={1}
+      className="flow-text"
+      aria-label={t('flow.cardText')}
+      value={node.text}
+      placeholder={placeholder}
+      onFocus={b.onFocus}
+      onChange={(e) => setText(e.target.value)}
+      style={b.text}
+    />
+  );
+  const extras = (
+    <>
+      <TagRow
+        tags={tags}
+        colors={tagColors}
+        listId={FLOW_TAG_LIST}
+        onAdd={(tag) => applyFlow((f) => fo.addNodeTag(f, node.id, tag))}
+        onRemove={(tag) => applyFlow((f) => fo.removeNodeTag(f, node.id, tag))}
+        onRename={(from, to, everywhere) => applyFlow((f) => fo.renameNodeTag(f, everywhere ? null : node.id, from, to))}
+        onColor={(tag, i) => applyFlow((f) => fo.setFlowTagColor(f, tag, i))}
+        uses={(tag) => {
+          const f = activeFlow(useStore.getState());
+          return f ? fo.flowTagUses(f, tag) : 0;
+        }}
+      />
+      {change && before !== undefined && <BeforeText text={before} />}
+      {node.img && holdsShot && !shotsHidden && <FlowShot node={node} format={shotFormat} onReplace={loadShot} />}
+      {node.img && holdsShot && shotsHidden && !presentingCard && <ShotChip node={node} />}
+    </>
+  );
+
   return (
     <div
       ref={ref}
@@ -435,10 +541,12 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
         top: box.y,
         width: box.w,
         height: box.h,
+        ...(box.diamond ? { '--mid': `${box.diamond / 2}px` } : {}),
         // Start and end are pills, dark unless given a colour of their own.
-        ...(pill ? pillColors(b.custom?.bg) : { ...b.box, borderTopColor: flowCardTop(b.custom, accent) }),
+        ...(pill ? pillColors(b.custom?.bg) : choice ? {} : { ...b.box, borderTopColor: flowCardTop(b.custom, accent) }),
       }}
       data-node={node.id}
+      data-diamond={box.diamond}
       data-reveal={node.col}
       {...drop.props}
       onPaste={
@@ -480,60 +588,33 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
       onPointerLeave={compared ? () => showTwin(node.id, 'target', false) : undefined}
       onClick={(e) => {
         // A click in the card's empty space edits its text.
-        if (e.target === e.currentTarget || e.target === content.current) b.ref.current?.focus();
+        if (e.target === e.currentTarget || e.target === content.current || e.target === content.current?.parentElement) b.ref.current?.focus();
       }}
     >
       {pill ? (
         <div className="flow-card-content" ref={content}>
           <FitText ref={b.ref} singleLine className="flow-pill-text" aria-label={t('flow.cardText')} value={node.text} placeholder={placeholder} onFocus={b.onFocus} onChange={(e) => setText(e.target.value)} />
         </div>
+      ) : choice ? (
+        <>
+          <Diamond w={box.w} h={box.diamond ?? box.h} custom={b.custom} top={flowCardTop(b.custom, accent)} ring={b.selected ? 'selected' : change} />
+          <div className="flow-diamond-body" style={{ height: box.diamond }}>
+            {change && <ChangeTag change={change} />}
+            {badges}
+            <div className="flow-diamond-text" style={{ width: `${DIAMOND_TEXT * 100}%` }} ref={content}>
+              {text}
+            </div>
+          </div>
+          <div className="flow-diamond-foot" ref={foot}>
+            {extras}
+          </div>
+        </>
       ) : (
         <div className="flow-card-content" ref={content}>
           {change && <ChangeTag change={change} />}
-          {node.kind === 'choice' && (
-        <span className="flow-choice-tag" aria-hidden="true">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="#fff" stroke="currentColor" strokeWidth="2.5">
-            <path d="M12 2l10 10-10 10L2 12z" />
-          </svg>
-          {t('flow.kind.choice')}
-            </span>
-          )}
-          {own.length > 0 && (
-            <span className="flow-personas" title={own.map((p) => p.persona.name || t('doc.unnamed')).join(', ')}>
-              {own.map((p) => (
-                <span key={p.persona.id} className="flow-persona" style={{ background: personaAccent(p.persona.color, p.style).accent }} aria-label={p.persona.name || t('doc.unnamed')}>
-                  {p.photo ? <img src={p.photo} alt="" /> : (p.persona.name || '?').charAt(0).toUpperCase()}
-                </span>
-              ))}
-            </span>
-          )}
-          <textarea
-            ref={b.ref}
-            rows={1}
-            className="flow-text"
-            aria-label={t('flow.cardText')}
-            value={node.text}
-            placeholder={placeholder}
-            onFocus={b.onFocus}
-            onChange={(e) => setText(e.target.value)}
-            style={b.text}
-          />
-          <TagRow
-            tags={tags}
-            colors={tagColors}
-            listId={FLOW_TAG_LIST}
-            onAdd={(tag) => applyFlow((f) => fo.addNodeTag(f, node.id, tag))}
-            onRemove={(tag) => applyFlow((f) => fo.removeNodeTag(f, node.id, tag))}
-            onRename={(from, to, everywhere) => applyFlow((f) => fo.renameNodeTag(f, everywhere ? null : node.id, from, to))}
-            onColor={(tag, i) => applyFlow((f) => fo.setFlowTagColor(f, tag, i))}
-            uses={(tag) => {
-              const f = activeFlow(useStore.getState());
-              return f ? fo.flowTagUses(f, tag) : 0;
-            }}
-          />
-          {change && before !== undefined && <BeforeText text={before} />}
-          {node.img && holdsShot && !shotsHidden && <FlowShot node={node} format={shotFormat} onReplace={loadShot} />}
-          {node.img && holdsShot && shotsHidden && !presentingCard && <ShotChip node={node} />}
+          {badges}
+          {text}
+          {extras}
         </div>
       )}
       {!pill && (

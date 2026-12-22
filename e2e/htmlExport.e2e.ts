@@ -168,3 +168,40 @@ test('exports only the tabs ticked', async ({ page }, info) => {
   await expect(kicker).toContainText('· 2/2');
   await expect(page.getByRole('button', { name: 'Suivant' })).toBeDisabled();
 });
+
+test('lists what a presentation would miss before the export, and opens it', async ({ page }, info) => {
+  const file = info.outputPath('clinique.mapline');
+  const project = JSON.parse(await readFile(clinic, 'utf8'));
+  const flow = project.docs.find((d: { kind: string }) => d.kind === 'flow').flow;
+  flow.nodes = [
+    { id: 'q', kind: 'choice', col: 0, row: 0, text: 'Déjà un compte ?' },
+    { id: 'a', kind: 'activity', col: 1, row: 0, text: 'Se connecte' },
+    { id: 'b', kind: 'activity', col: 1, row: 1, text: 'Crée son compte' },
+  ];
+  flow.links = [{ id: 'l1', from: 'q', to: 'a', label: 'Oui' }, { id: 'l2', from: 'q', to: 'b' }];
+  await writeFile(file, JSON.stringify(project));
+  await page.goto('/');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Ouvrir un projet…' }).click();
+  await (await chooser).setFiles(file);
+  await expect(page.locator('.board')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+e');
+  const items = page.locator('.export-check-item');
+  await expect(items).toHaveCount(0);
+  await page.locator('input[name=export-format][value=html]').check({ force: true });
+  await expect(items.filter({ hasText: 'Branche sans réponse : Déjà un compte ? → Crée son compte' })).toHaveCount(1);
+  const sheet = items.filter({ hasText: 'Fiche reliée à aucun persona' });
+  await expect(sheet).toHaveCount(1);
+  // The branch opens where it is answered.
+  await items.first().click();
+  await page.locator('.flow-answer .btn').filter({ hasText: 'Non' }).click();
+  await page.keyboard.press('ControlOrMeta+e');
+  await expect(items).toHaveCount(1);
+  // The sheet is linked from its toolbar.
+  await sheet.click();
+  await page.getByRole('combobox', { name: 'Relier à un persona…' }).selectOption({ index: 1 });
+  await expect(page.locator('.sheet-link')).toContainText('Liée à');
+  await page.keyboard.press('ControlOrMeta+e');
+  await expect(items).toHaveCount(0);
+  await expect(page.locator('.export-check.is-ok')).toBeVisible();
+});

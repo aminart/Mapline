@@ -3,7 +3,7 @@
 
 import type { Blueprint, BoxStyle, Flow, FlowDoc, Id, MissionMapDoc, Persona, PersonaLinks, PersonaLinksDoc, PersonaSheet, PersonaSheetDoc, Project, ProjectDoc, Sitemap, SitemapDoc } from './types';
 import { dropLinksTo } from './sitemap';
-import { setPersona, uid } from './ops';
+import { needsKey, setPersona, uid } from './ops';
 
 export const PROJECT_VERSION = 2;
 
@@ -223,6 +223,35 @@ export function setSheetSync(project: Project, docId: Id, sync: boolean): Projec
   return updateSheet(project, docId, (s) =>
     linked ? { ...s, sync, name: linked.persona.name, role: linked.persona.role, color: linked.persona.color } : { ...s, sync },
   );
+}
+
+/**
+ * Links a standalone sheet to a map persona. The sheet then shows that
+ * persona's name, role and colour, as one made from the map does.
+ */
+export function linkSheet(project: Project, docId: Id, link: { docId: Id; personaId: Id }): Project {
+  if (!missionMapOf(project, link.docId)?.map.personas.some((p) => p.id === link.personaId)) return project;
+  return updateSheet(project, docId, (s) => ({ ...s, link, sync: true }));
+}
+
+/** Map personas without a sheet, each once: what a standalone sheet can be linked to. */
+export function personasWithoutSheet(project: Project): { docId: Id; persona: Persona }[] {
+  const seen = new Set<Id>();
+  return project.docs.flatMap((d) =>
+    d.kind === 'mission-map' ? d.map.personas.filter((p) => !sheetFor(project, d.id, p.id) && !seen.has(p.id) && seen.add(p.id)).map((persona) => ({ docId: d.id, persona })) : [],
+  );
+}
+
+/** The needs and frustrations a map gives a persona, step after step, one per line, each once. */
+export function mapNeeds(map: Blueprint, personaId: Id): { needs: string[]; pains: string[] } {
+  const collect = (field: 'needs' | 'pains') => {
+    const seen = new Set<string>();
+    return map.steps
+      .flatMap((step) => (map.needs?.[needsKey(personaId, step.id)]?.[field] ?? '').split('\n'))
+      .map((line) => line.replace(/^\s*[-•*]\s+/, '').trim())
+      .filter((line) => line && !seen.has(line.toLowerCase()) && seen.add(line.toLowerCase()));
+  };
+  return { needs: collect('needs'), pains: collect('pains') };
 }
 
 /** Where a persona appears in a mission map, for its sheet's summary. */

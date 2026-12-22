@@ -4,7 +4,7 @@
 import { activeFlow, useStore, useT } from '../store';
 import * as fo from '../model/flow';
 import { projectPersonas } from '../model/project';
-import { BORDER_SWATCHES, FILL_SWATCHES, PILL_SWATCHES, flowCardTop, personaAccent, resolveStyle } from '../model/theme';
+import { CHOICE_STYLE, BORDER_SWATCHES, FILL_SWATCHES, PILL_SWATCHES, flowCardTop, personaAccent, resolveStyle } from '../model/theme';
 import type { Flow, FlowNode } from '../model/types';
 import { TagManager } from './FormatToolbar';
 import { cls } from './cls';
@@ -63,7 +63,8 @@ function NodeControls({ flow, id }: { flow: Flow; id: string }) {
   // As on the card: its first persona's colour, else the flow's main persona's.
   const persona = personas.find((p) => p.persona.id === (picked[0] ?? flow.personaId));
   const accent = persona ? personaAccent(persona.persona.color, persona.style).accent : node.kind === 'choice' ? '#A16207' : '#2F55D4';
-  const cur = resolveStyle('node', custom);
+  // A choice is amber until restyled.
+  const cur = { ...resolveStyle('node', custom), ...(node.kind === 'choice' ? { bg: custom?.bg ?? CHOICE_STYLE.bg, bc: custom?.bc ?? CHOICE_STYLE.bc } : {}) };
   const set = (patch: Flow['styles'][string], live?: boolean) => applyFlow((f) => fo.setNodeStyle(f, id, patch), live ? { coalesce: `style:node:${id}` } : undefined);
   const kinds: FlowNode['kind'][] = ['activity', 'choice', 'start', 'end'];
   return (

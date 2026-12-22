@@ -4,12 +4,13 @@
 import { activeSheet, useStore, useT } from '../store';
 import { docLabel } from '../actions';
 import * as so from '../model/sheet';
-import { linkedPersona, setSheetSync, sheetIdentity } from '../model/project';
+import { linkSheet, linkedPersona, mapNeeds, missionMapOf, personasWithoutSheet, setSheetSync, sheetIdentity } from '../model/project';
 import { BLOCK_ACCENTS, FILL_SWATCHES, PERSONA_PALETTE } from '../model/theme';
 import type { BlockView, PersonaSheet } from '../model/types';
 import { Swatches } from './ToolControls';
-import { MapIcon } from './Icons';
+import { DownloadIcon, MapIcon } from './Icons';
 import { cls } from './cls';
+import { translate } from '../i18n';
 
 const VIEWS: BlockView[] = ['list', 'gauges', 'tags', 'text'];
 
@@ -38,9 +39,13 @@ export function SheetToolbar() {
             }} />
             <span>{t('sheet.sync')}</span>
           </label>
+          <BringButton sheet={sheet} personaId={linked.persona.id} mapDocId={linked.mapDocId} />
         </div>
       ) : (
-        <span className="hint">{t('sheet.notLinked')}</span>
+        <div className="sheet-link">
+          <span className="hint">{t('sheet.notLinked')}</span>
+          <LinkPicker docId={docId} />
+        </div>
       )}
       <div className="divider" />
       {sel?.startsWith('block:') ? (
@@ -51,6 +56,60 @@ export function SheetToolbar() {
         <span className="hint">{t('tool.noSelection')}</span>
       )}
     </div>
+  );
+}
+
+/** Links a standalone sheet to a map persona that has none. */
+function LinkPicker({ docId }: { docId: string }) {
+  const t = useT();
+  const project = useStore((s) => s.project);
+  const applyProject = useStore((s) => s.applyProject);
+  const free = personasWithoutSheet(project);
+  if (!free.length) return null;
+  return (
+    <select
+      className="text-field sheet-link-pick"
+      aria-label={t('sheet.linkTo')}
+      title={t('sheet.linkHint')}
+      value=""
+      onChange={(e) => {
+        const to = free.find((f) => f.persona.id === e.target.value);
+        if (to) applyProject((p) => linkSheet(p, docId, { docId: to.docId, personaId: to.persona.id }));
+      }}
+    >
+      <option value="">{t('sheet.linkTo')}</option>
+      {free.map(({ docId: mapId, persona }) => (
+        <option key={persona.id} value={persona.id}>
+          {persona.name || t('doc.unnamed')} ({docLabel(project, mapId)})
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Copies the persona's needs and frustrations from the map into the sheet: only the lines it doesn't have. */
+function BringButton({ sheet, personaId, mapDocId }: { sheet: PersonaSheet; personaId: string; mapDocId: string }) {
+  const t = useT();
+  const lang = useStore((s) => s.lang);
+  const map = useStore((s) => missionMapOf(s.project, mapDocId)?.map);
+  const applySheet = useStore((s) => s.applySheet);
+  if (!map) return null;
+  const { needs, pains } = mapNeeds(map, personaId);
+  // A block named in the other language is the same block.
+  const titles = (key: 'sheet.block.needs' | 'sheet.block.frustrations') => [t(key), translate(lang === 'fr' ? 'en' : 'fr', key)];
+  const groups: so.BroughtNeeds[] = [
+    { titles: titles('sheet.block.needs'), lines: needs, accent: '#0F766E' },
+    { titles: titles('sheet.block.frustrations'), lines: pains, accent: '#C2410C' },
+  ];
+  const n = groups.reduce((sum, g) => sum + so.missingLines(sheet, g).length, 0);
+  const hint = n > 1 ? t('sheet.bringHint', { n }) : n === 1 ? t('sheet.bringOne') : t(needs.length + pains.length ? 'sheet.bringDone' : 'sheet.bringNone');
+  return (
+    // On the wrapper: a disabled button shows no tooltip.
+    <span title={hint}>
+      <button className="chip" disabled={n === 0} onClick={() => applySheet((s) => so.bringLines(s, groups))}>
+        <DownloadIcon size={13} /> {t('sheet.bring')}
+      </button>
+    </span>
   );
 }
 

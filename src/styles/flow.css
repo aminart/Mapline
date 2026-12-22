@@ -79,25 +79,66 @@
   height: 100%;
   object-fit: cover;
 }
-.flow-choice {
-  background: var(--amber-soft);
-  border-color: var(--choice-line);
-  border-top-width: 3px;
+/* A choice is a diamond, drawn behind its text; its tags and capture hang below. */
+.box.flow-choice {
+  border: 0;
+  background: transparent;
+  /* Its ring follows the diamond (see Diamond), whatever its state. */
+  box-shadow: none !important;
 }
-.flow-choice .flow-text {
-  padding-top: 2px;
-  font-weight: 600;
+.flow-diamond {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
 }
-.flow-choice-tag {
+.flow-diamond-body {
+  position: relative;
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 8px 12px 0;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--amber-ink);
+  justify-content: center;
+}
+.flow-choice .flow-text {
+  display: block;
+  padding: 0;
+  text-align: center;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.flow-diamond-foot {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.flow-choice .tags {
+  justify-content: center;
+  padding: 4px 8px 6px;
+}
+/* Without a tag, the button that adds one sits in the empty corner, not under the diamond. */
+.flow-choice .tags-empty {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  padding: 0;
+}
+/* On the diamond's upper edges, where the other cards have their corners. */
+.flow-choice .flow-personas {
+  top: 25%;
+  left: 25%;
+  transform: translate(-60%, -60%);
+}
+.flow-choice .change-tag {
+  position: absolute;
+  z-index: 1;
+  top: 25%;
+  left: 75%;
+  margin: 0;
+  transform: translate(-30%, -90%);
 }
 .flow-start,
 .flow-end {
@@ -188,11 +229,11 @@
   bottom: -34px;
 }
 .flow-handle-left {
-  top: calc(50% - 12px);
+  top: calc(var(--mid, 50%) - 12px);
   left: -34px;
 }
 .flow-handle-right {
-  top: calc(50% - 12px);
+  top: calc(var(--mid, 50%) - 12px);
   right: -34px;
 }
 .flow-drop {
@@ -254,6 +295,40 @@ body.is-dragging .flow-drop {
   background: var(--pill);
   border-radius: 10px;
   box-shadow: 0 10px 30px rgba(20, 24, 32, 0.25);
+}
+/* A choice's branch still waiting for its answer. */
+.flow-answer {
+  position: absolute;
+  /* Above the + of the card it leads to, just added say. */
+  z-index: 9;
+  transform: translate(-50%, -50%);
+}
+.flow-answer.is-under {
+  z-index: 6;
+}
+.flow-answer.is-open {
+  z-index: 10;
+}
+.flow-answer-mark {
+  height: 24px;
+  padding: 0 8px;
+  border: 1.5px dashed var(--choice-line);
+  border-radius: 12px;
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.flow-answer-mark:hover,
+.flow-answer.is-open .flow-answer-mark {
+  border-style: solid;
+}
+.flow-answer-input {
+  width: 130px;
+  height: 32px;
 }
 .flow .links {
   z-index: 3;

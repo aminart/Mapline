@@ -71,6 +71,48 @@ export function addBlock(sheet: PersonaSheet, block: SheetBlock, index = sheet.b
   return { ...sheet, blocks };
 }
 
+/** What a map says of a persona, under the titles their blocks take in a sheet. */
+export interface BroughtNeeds {
+  titles: string[];
+  lines: string[];
+  accent: string;
+}
+
+const norm = (s: string) => s.trim().toLowerCase();
+const blockOf = (sheet: PersonaSheet, titles: string[]) => sheet.blocks.find((b) => titles.some((title) => norm(title) === norm(b.title)));
+const linesOf = (b: SheetBlock | undefined) => (!b ? [] : b.view === 'text' ? b.text.split('\n') : b.items.map((i) => i.text));
+
+/** The lines the sheet doesn't have yet in the block of that title. */
+export function missingLines(sheet: PersonaSheet, { titles, lines }: Pick<BroughtNeeds, 'titles' | 'lines'>): string[] {
+  const have = new Set(linesOf(blockOf(sheet, titles)).map(norm));
+  return lines.filter((l) => !have.has(norm(l)));
+}
+
+/**
+ * Adds to a sheet the lines it doesn't have yet, each group in the block of
+ * its title (any of `titles`), or in a new list named after the first one,
+ * placed before the next group's block. What the sheet says already stays.
+ */
+export function bringLines(sheet: PersonaSheet, groups: BroughtNeeds[]): PersonaSheet {
+  let next = sheet;
+  groups.forEach((group, g) => {
+    const lines = missingLines(next, group);
+    if (!lines.length) return;
+    const block = blockOf(next, group.titles);
+    if (!block) {
+      const after = groups.slice(g + 1).map((other) => next.blocks.findIndex((b) => b === blockOf(next, other.titles))).find((i) => i >= 0);
+      next = addBlock(next, newBlock(group.titles[0], 'list', group.accent, lines), after);
+      return;
+    }
+    next = mapBlock(next, block.id, (b) =>
+      b.view === 'text'
+        ? { ...b, text: [b.text.trimEnd(), ...lines].filter(Boolean).join('\n') }
+        : { ...b, items: b.items.filter((i) => i.text.trim()).concat(lines.map((text) => newItem(b.view, text))) },
+    );
+  });
+  return next;
+}
+
 export function removeBlock(sheet: PersonaSheet, blockId: Id): PersonaSheet {
   const { [`block:${blockId}`]: _style, ...styles } = sheet.styles;
   return { ...sheet, blocks: sheet.blocks.filter((b) => b.id !== blockId), styles };

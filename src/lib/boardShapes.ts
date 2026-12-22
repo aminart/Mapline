@@ -15,7 +15,7 @@ export interface Color {
 }
 
 export type Shape =
-  | { kind: 'box'; x: number; y: number; w: number; h: number; fill: Color | null; line: { color: Color; width: number; dash: boolean } | null; radius: number; ellipse: boolean }
+  | { kind: 'box'; x: number; y: number; w: number; h: number; fill: Color | null; line: { color: Color; width: number; dash: boolean } | null; radius: number; ellipse: boolean; diamond?: boolean }
   | { kind: 'text'; x: number; y: number; w: number; h: number; text: string; size: number; color: Color; bold: boolean; italic: boolean; align: 'left' | 'center' | 'right'; font: string; lineHeight: number; wrap: boolean }
   | { kind: 'image'; x: number; y: number; w: number; h: number; data: string; round: boolean }
   /** A line through `points`: an arrow when it has a head, else a dashed border, say. */
@@ -71,6 +71,7 @@ export function boardShapes(board: HTMLElement): Shape[] {
     const r = local(el.getBoundingClientRect());
     if (r.w < 0.5 || r.h < 0.5) return;
     boxOf(style, r, shapes);
+    if (el.dataset.diamond) diamondOf(el, { ...r, h: Number(el.dataset.diamond) }, shapes);
 
     if (el instanceof HTMLImageElement) {
       const data = imageData(el);
@@ -128,6 +129,18 @@ export function boardShapes(board: HTMLElement): Shape[] {
     } else shapes.push({ kind: 'line', points: simple, color, dash, width, head: heads !== 'none' });
   }
   return shapes;
+}
+
+/** A flow's choice: its diamond, and the accent along its upper edges. */
+function diamondOf(el: HTMLElement, r: { x: number; y: number; w: number; h: number }, shapes: Shape[]) {
+  const fill = el.querySelector('.flow-diamond-fill');
+  const top = el.querySelector('.flow-diamond-top');
+  if (!fill || !top) return;
+  const line = parseColor(getComputedStyle(fill).stroke);
+  shapes.push({ kind: 'box', ...r, fill: parseColor(getComputedStyle(fill).fill), line: line && { color: line, width: 1.5, dash: false }, radius: 0, ellipse: false, diamond: true });
+  const color = parseColor(getComputedStyle(top).stroke);
+  const mid = r.y + r.h / 2;
+  if (color) shapes.push({ kind: 'line', points: [{ x: r.x, y: mid }, { x: r.x + r.w / 2, y: r.y }, { x: r.x + r.w, y: mid }], color, dash: false, width: 3, head: false });
 }
 
 const isRound = (el: HTMLElement | null) => {
