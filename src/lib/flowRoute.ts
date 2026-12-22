@@ -166,7 +166,6 @@ export function routeFlow(flow: Flow, layout?: FlowLayout): RoutedLink[] {
     flow.nodes.map((n) => [n.id, n.col, n.row, n.kind, nodeBox(n, layout)]),
     flow.links.map((l) => [l.id, l.from, l.to, l.fromSide, l.toSide]),
     layout?.rows,
-    layout?.cols,
   ]);
   let routes = cache.get(key);
   if (routes) {

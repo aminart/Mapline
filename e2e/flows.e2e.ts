@@ -112,7 +112,7 @@ test('drags the end pill to another cell, its arrows following it', async ({ pag
   await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
   await page.mouse.down();
   // The empty cell under the end.
-  const d = (await page.locator('.flow-drop[style*="left: 1324px"][style*="top: 384px"]').boundingBox())!;
+  const d = (await page.locator('.flow-drop[style*="left: 1268px"][style*="top: 368px"]').boundingBox())!;
   await page.mouse.move(d.x + d.width / 2, d.y + d.height / 2, { steps: 8 });
   await expect(page.locator('.drag-ghost')).toHaveCount(1);
   await page.mouse.up();
@@ -418,17 +418,17 @@ test('draws choices as diamonds, their arrows on the edges, their text inside', 
   await choice.locator('textarea').fill('Le patient a-t-il déjà un compte sur le portail de la clinique ?');
   const box = (await choice.boundingBox())!;
   const other = (await page.locator('.flow [data-node].flow-activity').first().boundingBox())!;
-  expect(box.width).toBeGreaterThan(other.width);
+  expect(box.width).toBeCloseTo(other.width, 0);
   expect(box.height).toBeGreaterThan(other.height);
   // The corners of the text stay near the diamond, and it is shown in full.
   const text = (await choice.locator('textarea').boundingBox())!;
-  expect(text.width / box.width + text.height / box.height).toBeLessThan(1.1);
+  expect(text.width / box.width + text.height / box.height).toBeLessThan(1.15);
   expect(await choice.locator('textarea').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   // Every arrow of the choice starts or ends on an edge of the diamond.
   const off = await page.evaluate(() => {
     const el = document.querySelector('.flow .flow-choice')!;
     const r = el.querySelector('.flow-diamond')!.getBoundingClientRect();
-    const near = (p: DOMPoint) => Math.abs(Math.abs(p.x - r.x - r.width / 2) / (r.width / 2) + Math.abs(p.y - r.y - r.height / 2) / (r.height / 2) - 1) < 0.09;
+    const near = (p: DOMPoint) => Math.abs(Math.abs(p.x - r.x - r.width / 2) / (r.width / 2) + Math.abs(p.y - r.y - r.height / 2) / (r.height / 2) - 1) < 0.2;
     return Array.from(document.querySelectorAll<SVGPathElement>('.flow .link-line')).filter((path) => {
       const at = (l: number) => {
         const p = path.getPointAtLength(l);

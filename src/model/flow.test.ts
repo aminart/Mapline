@@ -301,11 +301,10 @@ describe('choices as diamonds', () => {
   const flow = fo.templateFlow('user', labels);
   const [, act, choice, yes] = flow.nodes;
 
-  it('are wider than the other cards, their column with them', () => {
+  it('are as wide as the other cards, and a little taller', () => {
     const layout = flowLayout(flow, {});
-    expect(nodeBox(choice, layout).w).toBe(FLOW.choiceW);
-    expect(nodeBox(act, layout).w).toBe(FLOW.cellW);
-    expect(cellBox(3, 0, layout).x - cellBox(2, 0, layout).x).toBe(FLOW.choiceW + FLOW.gapX);
+    expect(nodeBox(choice, layout).w).toBe(nodeBox(act, layout).w);
+    expect(nodeBox(choice, layout).h).toBeGreaterThan(nodeBox(act, layout).h);
   });
 
   it('grow with their text, and keep their arrows level with the diamond when something hangs below', () => {

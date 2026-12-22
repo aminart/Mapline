@@ -4,7 +4,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore, useT } from '../store';
 import * as fo from '../model/flow';
-import { DIAMOND_TEXT, flowLayout, flowSize, footKey, nodeBox, type FlowLayout } from '../model/flowLayout';
+import { DIAMOND_FONT, DIAMOND_TEXT, flowLayout, flowSize, footKey, nodeBox, type FlowLayout } from '../model/flowLayout';
 import { projectPersonas } from '../model/project';
 import { baselineOf, restoreNode, type Change } from '../model/states';
 import type { Flow, FlowNode, Id } from '../model/types';
@@ -165,7 +165,7 @@ export function BaseCard(props: {
   const top = change === 'removed' ? accent : flowCardTop(custom, accent);
   const tag = change === 'removed' ? <span className="change-tag change-removed">{t('state.removedTag')}</span> : change && <ChangeTag change={change} />;
   const text = (
-    <div className={cls(pill ? 'flow-pill-text' : 'flow-text', !node.text.trim() && 'is-empty')} style={pill ? undefined : { ...textStyle(style), ...(node.text.trim() ? {} : { color: undefined }) }}>
+    <div className={cls(pill ? 'flow-pill-text' : 'flow-text', !node.text.trim() && 'is-empty')} style={pill ? undefined : { ...textStyle(style), ...(choice && !custom?.size ? { fontSize: DIAMOND_FONT } : {}), ...(node.text.trim() ? {} : { color: undefined }) }}>
       {node.text.trim() ? node.text : t(pill ? `flow.kind.${node.kind}` : choice ? 'flow.choicePlaceholder' : 'flow.activityPlaceholder')}
     </div>
   );

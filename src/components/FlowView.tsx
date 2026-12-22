@@ -4,7 +4,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { activeFlow, useStore, useT } from '../store';
 import * as fo from '../model/flow';
-import { DIAMOND_TEXT, cellBox, flowLayout, flowSize, footKey, nodeBox, type FlowLayout } from '../model/flowLayout';
+import { DIAMOND_FONT, DIAMOND_TEXT, cellBox, flowLayout, flowSize, footKey, nodeBox, type FlowLayout } from '../model/flowLayout';
 import { projectPersonas } from '../model/project';
 import type { Id } from '../model/types';
 import { NoteButton, TagRow, TagSuggestions } from './CardExtras';
@@ -508,7 +508,8 @@ function FlowCard(props: { node: FlowNode; layout: FlowLayout; onMeasure: (id: I
       placeholder={placeholder}
       onFocus={b.onFocus}
       onChange={(e) => setText(e.target.value)}
-      style={b.text}
+      // A little smaller in a diamond, which has less room.
+      style={choice && !b.custom?.size ? { ...b.text, fontSize: DIAMOND_FONT } : b.text}
     />
   );
   const extras = (
