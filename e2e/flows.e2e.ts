@@ -416,13 +416,17 @@ test('draws choices as diamonds, their arrows on the edges, their text inside', 
   await startFlow(page, 'Flow utilisateur');
   const choice = page.locator('.flow [data-node].flow-choice');
   await choice.locator('textarea').fill('Le patient a-t-il déjà un compte sur le portail de la clinique ?');
+  // The corners of the text stay near the diamond, once it has grown with it (a frame later).
+  const reach = () =>
+    choice.evaluate((el) => {
+      const [box, text] = [el.getBoundingClientRect(), el.querySelector('textarea')!.getBoundingClientRect()];
+      return text.width / box.width + text.height / box.height;
+    });
+  await expect.poll(reach).toBeLessThan(1.08);
   const box = (await choice.boundingBox())!;
   const other = (await page.locator('.flow [data-node].flow-activity').first().boundingBox())!;
   expect(box.width).toBeCloseTo(other.width, 0);
   expect(box.height).toBeGreaterThan(other.height);
-  // The corners of the text stay near the diamond, and it is shown in full.
-  const text = (await choice.locator('textarea').boundingBox())!;
-  expect(text.width / box.width + text.height / box.height).toBeLessThan(1.15);
   expect(await choice.locator('textarea').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   // Every arrow of the choice starts or ends on an edge of the diamond.
   const off = await page.evaluate(() => {
