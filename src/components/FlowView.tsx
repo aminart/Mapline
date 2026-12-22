@@ -18,7 +18,7 @@ import { boardRef } from './Board';
 import { useBox } from './useBox';
 import { startDrag, useDropTarget } from './dnd';
 import { ChevronLeft, CloseIcon, GripIcon, PlusIcon } from './Icons';
-import { resolveSource, setFlowPersona } from '../model/links';
+import { flowPersonas, resolveSource, toggleFlowPersona } from '../model/links';
 import { docLabel } from '../actions';
 import { cls } from './cls';
 import { useFlowDiff, useFlowFocus, useFlowMerged } from './useDiff';
@@ -32,6 +32,8 @@ import * as fs from '../model/flowShots';
 import { draggedFiles, useShotUi } from '../shotUi';
 import { FlowShot, ShotChip, readShot } from './FlowShots';
 import { Diamond } from './Diamond';
+import { ToolMenu } from './ToolControls';
+import { PersonaPicks } from './PersonaPicks';
 
 const DIRECTIONS: fo.Direction[] = ['up', 'right', 'down', 'left'];
 
@@ -130,7 +132,7 @@ function linkChange(links: LinkDiff | undefined, id: Id): 'added' | 'modified' |
 
 const LINK_DIFF_COLORS = { added: '#12B76A', modified: '#F79009' } as const;
 
-/** What the flow details (a link back to the map) and its main persona. */
+/** What the flow details (a link back to the map) and the personas it is for. */
 function FlowHeader({ flow }: { flow: Flow }) {
   const t = useT();
   const project = useStore((s) => s.project);
@@ -139,8 +141,8 @@ function FlowHeader({ flow }: { flow: Flow }) {
   const focusLater = useStore((s) => s.focusLater);
   const source = resolveSource(project, flow.source);
   const personas = projectPersonas(project);
-  const main = personas.find((p) => p.persona.id === flow.personaId);
-  const { accent, onAccent } = main ? personaAccent(main.persona.color, main.style) : { accent: '#5B6270', onAccent: '#FFFFFF' };
+  const picked = flowPersonas(flow);
+  const mains = picked.flatMap((id) => personas.filter((p) => p.persona.id === id));
   if (!source && personas.length === 0) return null;
   const title = source?.title.trim() || t('links.untitled');
   const label = !source ? '' : source.source.kind === 'phase' ? t('links.phase', { title }) : source.source.kind === 'step' ? t('links.step', { n: source.step, title }) : t('links.act', { title });
@@ -150,7 +152,7 @@ function FlowHeader({ flow }: { flow: Flow }) {
     focusLater(`${source.source.kind}:${source.source.id}`);
   };
   return (
-    <div className={cls('flow-header', !source && !main && 'no-export')}>
+    <div className={cls('flow-header', !source && !mains.length && 'no-export')}>
       {source && (
         <button className="flow-source" title={t('links.back', { name: docLabel(project, source.source.docId) })} onClick={back}>
           <span className="no-export">
@@ -162,32 +164,37 @@ function FlowHeader({ flow }: { flow: Flow }) {
       )}
       <span className="flow-header-gap" />
       {personas.length > 0 && (
-        <label className={cls('flow-main-persona', !main && 'no-export')}>
+        <div className={cls('flow-main-persona', !mains.length && 'no-export')}>
           <span className="muted-sm">{t('flow.mainPersona')}</span>
-          <span className="flow-main-pill">
-            <span className="flow-main-avatar" style={{ background: accent, color: onAccent }} aria-hidden="true">
-              {main?.photo ? <img src={main.photo} alt="" /> : (main?.persona.name || '?').charAt(0).toUpperCase()}
-            </span>
-            {/* The name alone in exports, where a menu would show its arrow. */}
-            {main && <span className="flow-main-name">{main.persona.name || t('doc.unnamed')}</span>}
-            <select
-              className="no-export"
-              aria-label={t('flow.mainPersonaLabel')}
-              value={flow.personaId ?? ''}
-              onChange={(e) => {
-                const v = e.target.value || null;
-                applyFlow((f) => setFlowPersona(f, v));
-              }}
-            >
-              <option value="">{t('flow.noPersona')}</option>
-              {personas.map(({ persona }) => (
-                <option key={persona.id} value={persona.id}>
-                  {persona.name || t('doc.unnamed')}
-                </option>
-              ))}
-            </select>
-          </span>
-        </label>
+          <ToolMenu
+            className="flow-main-menu"
+            label={t('flow.mainPersonaLabel')}
+            face={
+              mains.length > 0 ? (
+                mains.map(({ persona, style, photo }) => {
+                  const { accent, onAccent } = personaAccent(persona.color, style);
+                  return (
+                    <span key={persona.id} className="flow-main-pill">
+                      <span className="flow-main-avatar" style={{ background: accent, color: onAccent }} aria-hidden="true">
+                        {photo ? <img src={photo} alt="" /> : (persona.name || '?').charAt(0).toUpperCase()}
+                      </span>
+                      <span className="flow-main-name">{persona.name || t('doc.unnamed')}</span>
+                    </span>
+                  );
+                })
+              ) : (
+                <span className="muted">{t('flow.noPersona')}</span>
+              )
+            }
+          >
+            {() => (
+              <div className="flow-persona-picks">
+                <PersonaPicks personas={personas} picked={picked} onToggle={(id) => applyFlow((f) => toggleFlowPersona(f, id))} />
+                {mains.length > 1 && <span className="hint flow-main-hint">{t('flow.firstPersonaHint', { name: mains[0].persona.name || t('doc.unnamed') })}</span>}
+              </div>
+            )}
+          </ToolMenu>
+        </div>
       )}
     </div>
   );

@@ -481,6 +481,8 @@ describe('card personas in project files', () => {
     const [a, b, c] = doc.flow.nodes;
     const saved = { ...project, docs: [{ ...doc, flow: fo.setNodePersonas(doc.flow, b.id, ['p1', 'p2']) }] };
     expect(parse(serialize(saved))).toEqual(saved);
+    const forTwo = { ...project, docs: [{ ...doc, flow: { ...doc.flow, personaId: 'p1', otherPersonaIds: ['p2'] } }] };
+    expect(parse(serialize(forTwo))).toEqual(forTwo);
     const old = {
       ...project,
       docs: [{ ...doc, flow: { ...doc.flow, nodes: [a, { ...b, personaId: 'p1' }, { ...c, personaId: null }, ...doc.flow.nodes.slice(3)] } }],

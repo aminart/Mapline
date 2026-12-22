@@ -66,7 +66,8 @@ test('links a persona’s sheet to the flows they are in', async ({ page }) => {
   await step.hover();
   await step.getByRole('button', { name: 'Flows liés' }).click();
   await page.getByRole('menuitem', { name: 'Détailler en nouveau flow' }).click();
-  await page.getByRole('combobox', { name: 'Persona principal du flow' }).selectOption({ label: 'Patiente' });
+  await page.getByRole('button', { name: 'Personas du flow' }).click();
+  await page.locator('.flow-main-menu').getByRole('button', { name: 'Patiente' }).click();
   await docTab(page, 'Map').click();
   await page.locator('.persona').first().hover();
   await page.getByRole('button', { name: 'Créer sa fiche' }).first().click();
@@ -83,6 +84,28 @@ test('links a persona’s sheet to the flows they are in', async ({ page }) => {
   await expect(page.locator('.sheet-identity .tag')).toHaveText(['Smartphone']);
   await flows.first().click();
   await expect(page.locator('.flow')).toBeVisible();
+});
+
+test('flags a whole flow with several personas', async ({ page }) => {
+  await startProject(page);
+  const rows = page.locator('.persona-row');
+  await rows.nth(0).getByRole('textbox', { name: 'Nom du persona' }).fill('Patiente');
+  await rows.nth(1).getByRole('textbox', { name: 'Nom du persona' }).fill('Secrétaire');
+  await addDocument(page, 'Nouveau flow');
+  await page.locator('dialog[open] .tpl-card').filter({ hasText: 'Flow utilisateur' }).click();
+  const menu = page.locator('.flow-main-menu');
+  await menu.getByRole('button', { name: 'Personas du flow' }).click();
+  const picks = menu.locator('.persona-chips');
+  await picks.getByRole('button', { name: 'Patiente' }).click();
+  await picks.getByRole('button', { name: 'Secrétaire' }).click();
+  await expect(menu.locator('.flow-main-name')).toHaveText(['Patiente', 'Secrétaire']);
+  await expect(menu.locator('.flow-main-hint')).toContainText('Patiente');
+  if (shots) await page.screenshot({ path: `${shots}/flow-for-several.png` });
+  // The first one taken off, the other takes over.
+  await picks.getByRole('button', { name: 'Patiente' }).click();
+  await expect(menu.locator('.flow-main-name')).toHaveText(['Secrétaire']);
+  await page.keyboard.press('Escape');
+  await expect(picks).toHaveCount(0);
 });
 
 test('flags a flow card with several personas', async ({ page }) => {

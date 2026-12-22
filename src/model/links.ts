@@ -57,12 +57,25 @@ export function setFlowSource(project: Project, flowDocId: Id, source: FlowSourc
   });
 }
 
-/** Sets a flow's main persona (null: none). */
-export function setFlowPersona(flow: Flow, personaId: Id | null): Flow {
-  if ((flow.personaId ?? null) === personaId) return flow;
-  if (personaId) return { ...flow, personaId };
-  const { personaId: _gone, ...rest } = flow;
-  return rest;
+/** The personas a flow is for; the first one colours the cards without a persona of their own. */
+export function flowPersonas(flow: Flow): Id[] {
+  return flow.personaId ? [flow.personaId, ...(flow.otherPersonaIds ?? [])] : [];
+}
+
+/** Sets the personas a flow is for, in order. */
+export function setFlowPersonas(flow: Flow, personaIds: Id[]): Flow {
+  const ids = [...new Set(personaIds)];
+  const now = flowPersonas(flow);
+  if (now.length === ids.length && now.every((id, i) => id === ids[i])) return flow;
+  const { personaId: _first, otherPersonaIds: _others, ...rest } = flow;
+  const [first, ...others] = ids;
+  return { ...rest, ...(first ? { personaId: first } : {}), ...(others.length ? { otherPersonaIds: others } : {}) };
+}
+
+/** Adds a persona to those a flow is for, or takes it off. */
+export function toggleFlowPersona(flow: Flow, personaId: Id): Flow {
+  const ids = flowPersonas(flow);
+  return setFlowPersonas(flow, ids.includes(personaId) ? ids.filter((id) => id !== personaId) : ids.concat([personaId]));
 }
 
 /**
@@ -76,10 +89,10 @@ export function addDetailFlow(project: Project, doc: FlowDoc, source: FlowSource
   return addDoc(project, { ...doc, name, flow });
 }
 
-/** The flows a map persona is in: as the flow's main persona or on one of its cards. */
+/** The flows a map persona is in: as one the flow is for, or on one of its cards. */
 export function personaFlows(project: Project, personaId: Id): FlowDoc[] {
   return project.docs.filter(
-    (d): d is FlowDoc => d.kind === 'flow' && (d.flow.personaId === personaId || d.flow.nodes.some((n) => n.personaIds?.includes(personaId))),
+    (d): d is FlowDoc => d.kind === 'flow' && (flowPersonas(d.flow).includes(personaId) || d.flow.nodes.some((n) => n.personaIds?.includes(personaId))),
   );
 }
 
@@ -111,7 +124,7 @@ export function withLinksKept(project: Project, change: (project: Project) => Pr
       const { source: _gone, ...rest } = flow;
       flow = rest;
     }
-    if (!known(flow.personaId)) flow = setFlowPersona(flow, null);
+    flow = setFlowPersonas(flow, flowPersonas(flow).filter(known));
     if (flow.nodes.some((n) => n.personaIds?.some((p) => !known(p)))) {
       const nodes = flow.nodes.map((n) => {
         if (!n.personaIds?.some((p) => !known(p))) return n;
