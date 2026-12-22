@@ -311,8 +311,10 @@ export interface Flow {
   tagColors?: Record<string, number>;
   /** The map phase, step or activity this flow details. */
   source?: FlowSource;
-  /** Main persona: cards without a persona of their own take its colour. */
+  /** The first persona the flow is for: cards without a persona of their own take its colour. */
   personaId?: Id;
+  /** The other personas it is for, in order. Apart from the first, so that earlier versions still read that one. */
+  otherPersonaIds?: Id[];
   /** Free text above the cards (the flow's goals, say), and its title; the translated default when unset. */
   brief?: string;
   briefTitle?: string;

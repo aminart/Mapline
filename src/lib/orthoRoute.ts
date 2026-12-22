@@ -17,6 +17,11 @@ export interface Box {
   y: number;
   w: number;
   h: number;
+  /**
+   * A diamond, this tall, at the top of the box: its arrows gather at its
+   * points, and the caller brings their ends onto its edges.
+   */
+  diamond?: number;
 }
 
 export const SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
@@ -81,9 +86,18 @@ export function simplify(points: Point[]): Point[] {
   return out;
 }
 
+/** How far from a diamond's points its arrows spread. */
+export const DIAMOND_REACH = 16;
+
 /** Where a port can sit along a side: kept away from the corners. */
 function span(box: Box, side: Side): { lo: number; hi: number; mid: number } {
   const inset = 8;
+  if (box.diamond) {
+    const mid = horizontal(side) ? box.y + box.diamond / 2 : box.x + box.w / 2;
+    // Near the point, where the edge is still close to the box's side.
+    const reach = DIAMOND_REACH;
+    return { lo: mid - reach, hi: mid + reach, mid };
+  }
   return horizontal(side) ? { lo: box.y + inset, hi: box.y + box.h - inset, mid: box.y + box.h / 2 } : { lo: box.x + inset, hi: box.x + box.w - inset, mid: box.x + box.w / 2 };
 }
 

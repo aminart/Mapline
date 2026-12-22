@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { exampleProject } from './fixtures';
-import { addDetailFlow, flowsDetailing, personaFlows, personaLinks, resolveSource, setFlowPersona, setFlowSource, withLinksKept } from './links';
+import { addDetailFlow, flowsDetailing, personaFlows, personaLinks, resolveSource, setFlowPersonas, toggleFlowPersona, flowPersonas, setFlowSource, withLinksKept } from './links';
 import { renameSheetTag } from './sheet';
 import { addDoc, flowOf, removeDoc, sheetIdentity, sheetOf, updateMap } from './project';
 import { parse, serialize } from './serialize';
@@ -51,9 +51,9 @@ describe('flows detailing a map', () => {
     const { project, map } = setup();
     const secretary = map.personas[1].id;
     const flowDoc = createFlowDoc('blank', 'fr', 'Agenda');
-    let p = addDoc(project, { ...flowDoc, flow: setFlowPersona(flowDoc.flow, secretary) });
+    let p = addDoc(project, { ...flowDoc, flow: setFlowPersonas(flowDoc.flow, [secretary]) });
     expect(personaFlows(p, secretary).map((f) => f.id)).toEqual([flowDoc.id]);
-    p = { ...p, docs: p.docs.map((d) => (d.kind === 'flow' ? { ...d, flow: setFlowPersona(d.flow, null) } : d)) };
+    p = { ...p, docs: p.docs.map((d) => (d.kind === 'flow' ? { ...d, flow: setFlowPersonas(d.flow, []) } : d)) };
     expect(personaFlows(p, secretary)).toEqual([]);
     const card = flowDoc.flow.nodes[0].id;
     p = { ...p, docs: p.docs.map((d) => (d.kind === 'flow' ? { ...d, flow: fo.setNodePersonas(d.flow, card, [map.personas[0].id, secretary]) } : d)) };
@@ -64,11 +64,11 @@ describe('flows detailing a map', () => {
     const { project, map, mapId } = setup();
     const doc = createFlowDoc('blank', 'fr');
     let p = addDetailFlow(project, doc, { docId: mapId, kind: 'step', id: map.steps[0].id });
-    p = { ...p, docs: p.docs.map((d) => (d.kind === 'flow' ? { ...d, flow: fo.setBrief(setFlowPersona(d.flow, 'x'), { brief: 'Objectifs', briefTitle: 'But' }) } : d)) };
+    p = { ...p, docs: p.docs.map((d) => (d.kind === 'flow' ? { ...d, flow: fo.setBrief(setFlowPersonas(d.flow, ['x', 'y']), { brief: 'Objectifs', briefTitle: 'But' }) } : d)) };
     const back = parse(serialize(p));
     const flow = flowOf(back, doc.id)!.flow;
     expect(flow.source).toEqual({ docId: mapId, kind: 'step', id: map.steps[0].id });
-    expect([flow.personaId, flow.brief, flow.briefTitle]).toEqual(['x', 'Objectifs', 'But']);
+    expect([flow.personaId, flow.otherPersonaIds, flow.brief, flow.briefTitle]).toEqual(['x', ['y'], 'Objectifs', 'But']);
   });
 });
 
@@ -122,6 +122,16 @@ describe('removing what a link points to', () => {
     const next = withLinksKept(p, (q) => removeDoc(q, mapId));
     expect(sheetIdentity(next, sheetOf(next, sheetId)!.sheet)).toMatchObject({ name: 'Nouveau nom', synced: false });
     expect(flowOf(next, flowId)!.flow.personaId).toBeUndefined();
+  });
+
+  it('keeps the other personas a flow is for, the next one coming first', () => {
+    const { p, mapId, persona, other, flowId } = withPersonaLinks();
+    const both = { ...p, docs: p.docs.map((d) => (d.kind === 'flow' ? { ...d, flow: toggleFlowPersona(d.flow, other.id) } : d)) };
+    expect(flowPersonas(flowOf(both, flowId)!.flow)).toEqual([persona.id, other.id]);
+    expect(personaFlows(both, other.id).map((f) => f.id)).toEqual([flowId]);
+    const next = withLinksKept(both, (q) => updateMap(q, mapId, (m) => ops.removePersona(m, persona.id)));
+    expect(flowPersonas(flowOf(next, flowId)!.flow)).toEqual([other.id]);
+    expect(toggleFlowPersona(flowOf(next, flowId)!.flow, other.id).personaId).toBeUndefined();
   });
 
   it('changes nothing when no link is left dangling', () => {

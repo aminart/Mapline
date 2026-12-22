@@ -196,6 +196,19 @@ export function updateFlowLink(flow: Flow, id: Id, patch: Partial<Pick<FlowLink,
   };
 }
 
+/**
+ * The branches of a choice that don't say which answer they stand for. A
+ * choice with a single way out has nothing to answer yet.
+ */
+export function unansweredLinks(flow: Flow): FlowLink[] {
+  const ids = new Set(flow.nodes.map((n) => n.id));
+  const choices = new Set(flow.nodes.filter((n) => n.kind === 'choice').map((n) => n.id));
+  const out = flow.links.filter((l) => choices.has(l.from) && ids.has(l.to) && l.from !== l.to);
+  const ways = new Map<Id, number>();
+  for (const l of out) ways.set(l.from, (ways.get(l.from) ?? 0) + 1);
+  return out.filter((l) => ways.get(l.from)! > 1 && !l.label?.trim());
+}
+
 export function setNode(flow: Flow, id: Id, patch: Partial<Pick<FlowNode, 'text' | 'kind'>>): Flow {
   return { ...flow, nodes: flow.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)) };
 }

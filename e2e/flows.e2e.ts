@@ -112,7 +112,7 @@ test('drags the end pill to another cell, its arrows following it', async ({ pag
   await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
   await page.mouse.down();
   // The empty cell under the end.
-  const d = (await page.locator('.flow-drop[style*="left: 1268px"][style*="top: 352px"]').boundingBox())!;
+  const d = (await page.locator('.flow-drop[style*="left: 1268px"][style*="top: 368px"]').boundingBox())!;
   await page.mouse.move(d.x + d.width / 2, d.y + d.height / 2, { steps: 8 });
   await expect(page.locator('.drag-ghost')).toHaveCount(1);
   await page.mouse.up();
@@ -410,4 +410,58 @@ test('colours the start and end boxes, their text reading on the colour', async 
   await fill.click();
   await page.getByRole('button', { name: 'Fond #191B20' }).click();
   await expect.poll(() => bg(start)).toBe(dark);
+});
+
+test('draws choices as diamonds, their arrows on the edges, their text inside', async ({ page }) => {
+  await startFlow(page, 'Flow utilisateur');
+  const choice = page.locator('.flow [data-node].flow-choice');
+  await choice.locator('textarea').fill('Le patient a-t-il déjà un compte sur le portail de la clinique ?');
+  // The corners of the text stay near the diamond, once it has grown with it (a frame later).
+  const reach = () =>
+    choice.evaluate((el) => {
+      const [box, text] = [el.getBoundingClientRect(), el.querySelector('textarea')!.getBoundingClientRect()];
+      return text.width / box.width + text.height / box.height;
+    });
+  await expect.poll(reach).toBeLessThan(1.08);
+  const box = (await choice.boundingBox())!;
+  const other = (await page.locator('.flow [data-node].flow-activity').first().boundingBox())!;
+  expect(box.width).toBeCloseTo(other.width, 0);
+  expect(box.height).toBeGreaterThan(other.height);
+  expect(await choice.locator('textarea').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  // Every arrow of the choice starts or ends on an edge of the diamond.
+  const off = await page.evaluate(() => {
+    const el = document.querySelector('.flow .flow-choice')!;
+    const r = el.querySelector('.flow-diamond')!.getBoundingClientRect();
+    const near = (p: DOMPoint) => Math.abs(Math.abs(p.x - r.x - r.width / 2) / (r.width / 2) + Math.abs(p.y - r.y - r.height / 2) / (r.height / 2) - 1) < 0.2;
+    return Array.from(document.querySelectorAll<SVGPathElement>('.flow .link-line')).filter((path) => {
+      const at = (l: number) => {
+        const p = path.getPointAtLength(l);
+        return new DOMPoint(p.x, p.y).matrixTransform(path.getScreenCTM()!);
+      };
+      return near(at(0)) || near(at(path.getTotalLength()));
+    }).length;
+  });
+  expect(off).toBe(3);
+});
+
+test('asks for the answer of each branch of a choice', async ({ page }) => {
+  await startFlow(page, 'Flow utilisateur');
+  const marks = page.locator('.flow-answer-mark');
+  await expect(marks).toHaveCount(0);
+  await page.locator('.flow [data-node].flow-choice textarea').click();
+  await page.getByRole('button', { name: 'Ajouter une carte à droite' }).click();
+  await expect(marks).toHaveCount(1);
+  // Yes and no are taken: another answer is typed.
+  await marks.click();
+  await expect(page.locator('.flow-answer .btn')).toHaveCount(0);
+  await page.getByLabel('Autre réponse').fill('Plus tard');
+  await page.keyboard.press('Enter');
+  await expect(marks).toHaveCount(0);
+  await expect(page.locator('.flow .link-label')).toHaveText(['Oui', 'Non', 'Plus tard']);
+  // An answer taken off is asked again, and offered.
+  await page.locator('.flow .link-label').filter({ hasText: 'Non' }).click();
+  await page.getByRole('textbox', { name: 'Libellé' }).fill('');
+  await page.locator('.flow-answer .btn').filter({ hasText: 'Non' }).click();
+  await expect(marks).toHaveCount(0);
+  await expect(page.locator('.flow .link-label').filter({ hasText: 'Non' })).toHaveCount(1);
 });

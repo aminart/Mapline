@@ -55,6 +55,8 @@ export async function arrowsOverCards(page: Page, cardSelector = '.persona-grid 
     const cards = Array.from(document.querySelectorAll<HTMLElement>(cardSelector)).map((el) => ({
       text: el.querySelector('textarea')?.value ?? el.querySelector('input')?.value ?? '',
       box: el.getBoundingClientRect(),
+      // A flow's choice: its arrows stop at the edges of its diamond, inside its box.
+      diamond: el.querySelector('.flow-diamond')?.getBoundingClientRect(),
     }));
     const problems: string[] = [];
     svg.querySelectorAll<SVGPathElement>('.link-line').forEach((path, i) => {
@@ -65,6 +67,8 @@ export async function arrowsOverCards(page: Page, cardSelector = '.persona-grid 
         const y = p.y + origin.top;
         for (const c of cards) {
           const b = c.box;
+          const r = c.diamond;
+          if (r && y < r.bottom && Math.abs(x - r.x - r.width / 2) / (r.width / 2) + Math.abs(y - r.y - r.height / 2) / (r.height / 2) > 0.9) continue;
           // A few pixels in from the edge, where arrows start and end.
           if (x > b.left + 3 && x < b.right - 3 && y > b.top + 3 && y < b.bottom - 3) {
             const problem = `arrow ${i} over "${c.text}"`;

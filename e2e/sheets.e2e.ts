@@ -284,3 +284,23 @@ test('reuses the personas of a map on a new map, sharing their sheets', async ({
   await expect(page.locator('.doc-tab.is-active')).toHaveText('Map (copie)');
   await expect(page.locator('.persona-grid [data-act]')).toHaveCount(1);
 });
+
+test('brings the persona’s needs and frustrations from the map into the sheet, once', async ({ page }) => {
+  await startProject(page);
+  await page.locator('.persona').first().hover();
+  await page.getByRole('button', { name: 'Afficher ses besoins et frustrations' }).first().click();
+  const row = page.locator('.needs-row');
+  await row.getByRole('textbox', { name: /^Besoins de .* à l’étape/ }).first().fill('Être rassuré\nSavoir où aller');
+  await row.getByRole('textbox', { name: /^Frustrations de .* à l’étape/ }).nth(1).fill('Attendre au téléphone');
+  await createFirstSheet(page);
+  const bring = page.getByRole('button', { name: 'Reprendre de la map' });
+  await bring.click();
+  const lines = (name: string) => page.getByRole('textbox', { name: `Ligne de ${name}` });
+  await expect(lines('Besoins')).toHaveCount(2);
+  await expect(lines('Besoins').nth(1)).toHaveValue('Savoir où aller');
+  await expect(lines('Frustrations')).toHaveCount(1);
+  await expect(lines('Frustrations')).toHaveValue('Attendre au téléphone');
+  await expect(bring).toBeDisabled();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(bring).toBeEnabled();
+});

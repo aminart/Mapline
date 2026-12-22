@@ -232,6 +232,13 @@ function knownSides<T extends { fromSide?: unknown; toSide?: unknown }>(link: T)
 }
 const cellIndex = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 
+/** The personas a flow is for: its first one, then the others, each once. */
+function flowPersonasOf(input: Record<string, unknown>): { personaId?: Id; otherPersonaIds?: Id[] } {
+  const others = Array.isArray(input.otherPersonaIds) ? input.otherPersonaIds : [];
+  const [first, ...rest] = [...new Set([input.personaId, ...others].filter((p): p is string => typeof p === 'string' && p !== ''))];
+  return first ? { personaId: first, ...(rest.length ? { otherPersonaIds: rest } : {}) } : {};
+}
+
 /** A card's personas: the list, or the single `personaId` of older files. */
 function nodePersonasOf(n: Record<string, unknown>): { personaIds?: Id[] } {
   const list = Array.isArray(n.personaIds) ? n.personaIds : typeof n.personaId === 'string' ? [n.personaId] : [];
@@ -288,7 +295,7 @@ function parseFlow(input: unknown): Flow {
     styles: isObject(input.styles) ? (input.styles as Flow['styles']) : {},
     ...tagColorsOf(input.tagColors),
     ...source,
-    ...(typeof input.personaId === 'string' && input.personaId ? { personaId: input.personaId } : {}),
+    ...flowPersonasOf(input),
     ...(typeof input.brief === 'string' && input.brief ? { brief: input.brief } : {}),
     ...(typeof input.briefTitle === 'string' ? { briefTitle: input.briefTitle } : {}),
     ...(FLOW_SHOT_FORMATS.includes(input.shotFormat as FlowShotFormat) ? { shotFormat: input.shotFormat as FlowShotFormat } : {}),

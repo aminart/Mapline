@@ -350,7 +350,7 @@ function ActivityCard(props: {
       {change && <ChangeTag change={change} />}
       {choice && (
         <span className="choice-tag" aria-hidden="true">
-          <DiamondIcon size={10} /> {t('flow.kind.choice')}
+          <DiamondIcon size={18} filled /> {t('flow.kind.choice')}
         </span>
       )}
       <textarea

@@ -8,6 +8,7 @@ import type { ExportFormat } from '../lib/exportFormats';
 import type { PdfLayout } from '../lib/exportPdf';
 import { collectNotes } from '../model/ops';
 import { findDoc } from '../model/project';
+import { exportCheck, type CheckItem } from '../model/exportCheck';
 import type { MessageKey } from '../i18n';
 import { cls } from './cls';
 
@@ -177,6 +178,7 @@ export function ExportDialog() {
             )}
           </fieldset>
         )}
+        {isOpen && shown.format === 'html' && !htmlEmpty && <ExportCheck docIds={docCount > 1 && !htmlAll ? picked : project.docs.map((d) => d.id)} />}
         {isImage && (
           <div className="export-options">
             {!(shown.format === 'pptx' && opts.slideMode === 'edit') && (
@@ -305,5 +307,50 @@ export function ExportDialog() {
         </div>
       </div>
     </dialog>
+  );
+}
+
+/** Before a presentation leaves the app: what it would miss, each item opening the place to complete. */
+function ExportCheck({ docIds }: { docIds: string[] }) {
+  const t = useT();
+  const project = useStore((s) => s.project);
+  const items = exportCheck(project, docIds);
+  // Nothing to check in a project without choices nor sheets.
+  if (!items.length) {
+    const checked = project.docs.some((d) => docIds.includes(d.id) && (d.kind === 'flow' ? d.flow.nodes.some((n) => n.kind === 'choice') : d.kind === 'persona'));
+    return checked ? <p className="export-check is-ok">{t('export.check.ok')}</p> : null;
+  }
+  const open = (item: CheckItem) => {
+    const { setExportOpen, setDoc, select } = useStore.getState();
+    setExportOpen(false);
+    setDoc(item.docId);
+    select(item.key);
+    // Once drawn: a branch may be far from where the flow opens.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const at = item.kind === 'branch' ? document.querySelector('.flow-answer.is-open') : null;
+        at?.scrollIntoView({ block: 'center', inline: 'center' });
+      }),
+    );
+  };
+  return (
+    <fieldset className="field-group export-check">
+      <legend>{t('export.check.title', { n: items.length })}</legend>
+      <ul>
+        {items.map((item) => (
+          <li key={`${item.docId}:${item.key}`}>
+            <button type="button" className="export-check-item" onClick={() => open(item)}>
+              <strong>{docLabel(project, item.docId)}</strong>
+              <span>
+                {item.kind === 'sheet'
+                  ? t('export.check.sheet')
+                  : t('export.check.branch', { question: item.question || t('export.check.noQuestion'), target: item.target || t('export.check.noTarget') })}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <span className="muted-sm">{t('export.check.hint')}</span>
+    </fieldset>
   );
 }

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Flow, FlowLink, FlowNode, Id } from '../model/types';
-import { FLOW, cellBox, nodeBox, type Box, type FlowLayout } from '../model/flowLayout';
-import { horizontal, routeOrthogonal, simplify, type Point, type Side } from './orthoRoute';
+import { FLOW, cellBox, diamondEdge, nodeBox, type Box, type FlowLayout } from '../model/flowLayout';
+import { DIAMOND_REACH, horizontal, routeOrthogonal, simplify, type Point, type Side } from './orthoRoute';
 
 
 /** Offsets that keep arrows sharing a gap on distinct lanes. */
@@ -21,8 +21,9 @@ function sides(a: FlowNode, b: FlowNode): [Side, Side] {
 /** The point on a card's side, `offset` along it from the middle. */
 function port(node: FlowNode, side: Side, wanted: number, layout?: FlowLayout): Point {
   const b = nodeBox(node, layout);
-  // Kept on the card, away from its corners.
-  const half = (horizontal(side) ? b.h : b.w) / 2 - 8;
+  const midY = b.y + (b.diamond ?? b.h) / 2;
+  // Kept on the card, away from its corners (by a diamond's points).
+  const half = b.diamond ? DIAMOND_REACH : (horizontal(side) ? b.h : b.w) / 2 - 8;
   const offset = Math.max(-half, Math.min(half, wanted));
   switch (side) {
     case 'top':
@@ -30,10 +31,28 @@ function port(node: FlowNode, side: Side, wanted: number, layout?: FlowLayout): 
     case 'bottom':
       return [b.x + b.w / 2 + offset, b.y + b.h];
     case 'left':
-      return [b.x, b.y + b.h / 2 + offset];
+      return [b.x, midY + offset];
     case 'right':
-      return [b.x + b.w, b.y + b.h / 2 + offset];
+      return [b.x + b.w, midY + offset];
   }
+}
+
+/**
+ * The end `p` of an arrow on a choice's box, brought onto the edge of its
+ * diamond; `next` is the arrow's next point. Anything else stays as it is.
+ */
+function ontoDiamond(p: Point, next: Point, box: Box): Point {
+  if (!box.diamond) return p;
+  const [rx, ry] = [box.w / 2, box.diamond / 2];
+  const [cx, cy] = [box.x + rx, box.y + ry];
+  if (Math.abs(p[1] - next[1]) < 0.5) {
+    const dx = rx - diamondEdge(p[1] - cy, ry, rx);
+    return [next[0] < p[0] ? cx - dx : cx + dx, p[1]];
+  }
+  // Out of what hangs below the diamond, not of the diamond itself.
+  if (next[1] > p[1] && box.h > box.diamond + 0.5) return p;
+  const dy = ry - diamondEdge(p[0] - cx, rx, ry);
+  return [p[0], next[1] < p[1] ? cy - dy : cy + dy];
 }
 
 /** The gap just outside a cell's side: x of a column gap, or y of a row gap. */
@@ -185,6 +204,9 @@ function computeRoutes(flow: Flow, layout?: FlowLayout): Map<Id, Point[]> {
   const routes = new Map<Id, Point[]>();
   for (const l of links) {
     routes.set(l.id, routed.get(l.id) ?? fallbackRoute(byId.get(l.from)!, byId.get(l.to)!, (col, row) => flow.nodes.some((n) => n.col === col && n.row === row), { layout }));
+    const points = routes.get(l.id)!;
+    const n = points.length;
+    routes.set(l.id, [ontoDiamond(points[0], points[1], boxes.get(l.from)!), ...points.slice(1, n - 1), ontoDiamond(points[n - 1], points[n - 2], boxes.get(l.to)!)]);
   }
   return routes;
 }

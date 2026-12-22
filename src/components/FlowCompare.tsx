@@ -4,7 +4,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore, useT } from '../store';
 import * as fo from '../model/flow';
-import { flowLayout, flowSize, nodeBox, type FlowLayout } from '../model/flowLayout';
+import { DIAMOND_FONT, DIAMOND_TEXT, flowLayout, flowSize, footKey, nodeBox, type FlowLayout } from '../model/flowLayout';
 import { projectPersonas } from '../model/project';
 import { baselineOf, restoreNode, type Change } from '../model/states';
 import type { Flow, FlowNode, Id } from '../model/types';
@@ -14,6 +14,7 @@ import { LINK_COLORS, LINK_DASH, boxStyle, flowCardTop, personaAccent, resolveSt
 import { useFlowDiff, useFlowFocus } from './useDiff';
 import { showTwin } from './compareNav';
 import { ChangeTag } from './ChangeMarks';
+import { Diamond } from './Diamond';
 import { cls } from './cls';
 import { pillColors, shown } from '../lib/shownColor';
 
@@ -134,8 +135,10 @@ export function BaseCard(props: {
   const project = useStore((s) => s.project);
   const applyFlow = useStore((s) => s.applyFlow);
   const content = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
   const box = nodeBox(node, layout);
   const pill = node.kind === 'start' || node.kind === 'end';
+  const choice = node.kind === 'choice';
   const personaId = node.personaIds?.[0] ?? flow.personaId;
   const persona = personaId ? projectPersonas(project).find((p) => p.persona.id === personaId) : undefined;
   const accent = persona ? personaAccent(persona.persona.color, persona.style).accent : node.kind === 'choice' ? '#A16207' : '#2F55D4';
@@ -148,32 +151,57 @@ export function BaseCard(props: {
   useLayoutEffect(() => {
     const el = content.current;
     if (!el) return;
-    const report = () => onMeasure(node.id, el.offsetHeight);
+    const below = foot.current;
+    const report = () => {
+      onMeasure(node.id, el.offsetHeight);
+      if (below) onMeasure(footKey(node.id), below.offsetHeight);
+    };
     report();
     const ro = new ResizeObserver(report);
     ro.observe(el);
+    if (below) ro.observe(below);
     return () => ro.disconnect();
-  }, [node.id, onMeasure]);
+  }, [node.id, node.kind, onMeasure]);
+  const top = change === 'removed' ? accent : flowCardTop(custom, accent);
+  const tag = change === 'removed' ? <span className="change-tag change-removed">{t('state.removedTag')}</span> : change && <ChangeTag change={change} />;
+  const text = (
+    <div className={cls(pill ? 'flow-pill-text' : 'flow-text', !node.text.trim() && 'is-empty')} style={pill ? undefined : { ...textStyle(style), ...(choice && !custom?.size ? { fontSize: DIAMOND_FONT } : {}), ...(node.text.trim() ? {} : { color: undefined }) }}>
+      {node.text.trim() ? node.text : t(pill ? `flow.kind.${node.kind}` : choice ? 'flow.choicePlaceholder' : 'flow.activityPlaceholder')}
+    </div>
+  );
+  const restore = change === 'removed' && !pill && (
+    <button className="text-btn removed-restore" onClick={() => applyFlow((f) => restoreNode(f, flow, original))}>
+      {t('state.restore')}
+    </button>
+  );
   return (
     <div
       className={cls('box flow-card flow-base-card', ghost && 'flow-ghost', `flow-${node.kind}`, change ? `diff-${change}` : comparing && 'diff-same')}
-      style={{ left: box.x, top: box.y, width: box.w, height: box.h, ...(pill ? pillColors(custom?.bg) : { ...fill, borderTopColor: change === 'removed' ? accent : flowCardTop(custom, accent) }) }}
+      style={{ left: box.x, top: box.y, width: box.w, height: box.h, ...(pill ? pillColors(custom?.bg) : choice ? {} : { ...fill, borderTopColor: top }) }}
       {...(ghost ? { 'data-ghost-node': node.id } : { 'data-base-node': node.id })}
       onPointerEnter={ghost ? undefined : () => showTwin(node.id, 'base', true)}
       onPointerLeave={ghost ? undefined : () => showTwin(node.id, 'base', false)}
     >
-      <div className="flow-card-content" ref={content}>
-        {change === 'removed' ? <span className="change-tag change-removed">{t('state.removedTag')}</span> : change && <ChangeTag change={change} />}
-        {node.kind === 'choice' && <span className="flow-choice-tag">{t('flow.kind.choice')}</span>}
-        <div className={cls(pill ? 'flow-pill-text' : 'flow-text', !node.text.trim() && 'is-empty')} style={pill ? undefined : { ...textStyle(style), ...(node.text.trim() ? {} : { color: undefined }) }}>
-          {node.text.trim() ? node.text : t(pill ? `flow.kind.${node.kind}` : node.kind === 'choice' ? 'flow.choicePlaceholder' : 'flow.activityPlaceholder')}
+      {choice ? (
+        <>
+          <Diamond w={box.w} h={box.diamond ?? box.h} custom={custom} ring={change === 'added' ? undefined : change} removed={change === 'removed'} />
+          <div className="flow-diamond-body" style={{ height: box.diamond }}>
+            {tag}
+            <div className="flow-diamond-text" style={{ width: `${DIAMOND_TEXT * 100}%` }} ref={content}>
+              {text}
+            </div>
+          </div>
+          <div className="flow-diamond-foot" ref={foot}>
+            {restore}
+          </div>
+        </>
+      ) : (
+        <div className="flow-card-content" ref={content}>
+          {tag}
+          {text}
+          {restore}
         </div>
-        {change === 'removed' && !pill && (
-          <button className="text-btn removed-restore" onClick={() => applyFlow((f) => restoreNode(f, flow, original))}>
-            {t('state.restore')}
-          </button>
-        )}
-      </div>
+      )}
     </div>
   );
 }

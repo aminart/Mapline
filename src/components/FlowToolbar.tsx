@@ -3,8 +3,10 @@
 
 import { activeFlow, useStore, useT } from '../store';
 import * as fo from '../model/flow';
+import { flowPersonas } from '../model/links';
+import { PersonaPicks } from './PersonaPicks';
 import { projectPersonas } from '../model/project';
-import { BORDER_SWATCHES, FILL_SWATCHES, PILL_SWATCHES, flowCardTop, personaAccent, resolveStyle } from '../model/theme';
+import { CHOICE_STYLE, BORDER_SWATCHES, FILL_SWATCHES, PILL_SWATCHES, flowCardTop, personaAccent, resolveStyle } from '../model/theme';
 import type { Flow, FlowNode } from '../model/types';
 import { TagManager } from './FormatToolbar';
 import { cls } from './cls';
@@ -57,13 +59,16 @@ function NodeControls({ flow, id }: { flow: Flow; id: string }) {
   if (!node) return null;
   const custom = flow.styles[`node:${id}`];
   const personas = projectPersonas(project);
-  const mainName = personas.find((p) => p.persona.id === flow.personaId)?.persona.name;
+  // Those the flow is for, which the card is for too while it names none.
+  const mains = flowPersonas(flow).flatMap((pid) => personas.filter((p) => p.persona.id === pid));
+  const mainName = mains.length ? mains.map((p) => p.persona.name || t('doc.unnamed')).join(', ') : undefined;
   const editable = node.kind === 'activity' || node.kind === 'choice';
   const picked = fo.nodePersonas(node);
   // As on the card: its first persona's colour, else the flow's main persona's.
   const persona = personas.find((p) => p.persona.id === (picked[0] ?? flow.personaId));
   const accent = persona ? personaAccent(persona.persona.color, persona.style).accent : node.kind === 'choice' ? '#A16207' : '#2F55D4';
-  const cur = resolveStyle('node', custom);
+  // A choice is amber until restyled.
+  const cur = { ...resolveStyle('node', custom), ...(node.kind === 'choice' ? { bg: custom?.bg ?? CHOICE_STYLE.bg, bc: custom?.bc ?? CHOICE_STYLE.bc } : {}) };
   const set = (patch: Flow['styles'][string], live?: boolean) => applyFlow((f) => fo.setNodeStyle(f, id, patch), live ? { coalesce: `style:node:${id}` } : undefined);
   const kinds: FlowNode['kind'][] = ['activity', 'choice', 'start', 'end'];
   return (
@@ -73,11 +78,11 @@ function NodeControls({ flow, id }: { flow: Flow; id: string }) {
       {editable && personas.length > 0 && (
         <ToolMenu
           label={t('flow.personas')}
-          title={picked.length === 0 ? (mainName !== undefined ? t('flow.inheritPersona', { name: mainName || t('doc.unnamed') }) : t('flow.noPersonaHint')) : t('flow.personas')}
+          title={picked.length === 0 ? (mainName !== undefined ? t('flow.inheritPersona', { name: mainName }) : t('flow.noPersonaHint')) : t('flow.personas')}
           face={
             <>
               <span className={cls('avatar-stack', picked.length === 0 && 'is-inherited')}>
-                {(picked.length > 0 ? picked : flow.personaId ? [flow.personaId] : [])
+                {(picked.length > 0 ? picked : flowPersonas(flow))
                   .map((pid) => personas.find((p) => p.persona.id === pid))
                   .filter((p) => !!p)
                   .slice(0, 3)
@@ -86,36 +91,17 @@ function NodeControls({ flow, id }: { flow: Flow; id: string }) {
                       {photo ? <img src={photo} alt="" /> : (persona.name || t('doc.unnamed')).charAt(0).toUpperCase()}
                     </span>
                   ))}
-                {picked.length > 3 && <span className="avatar-more">+{picked.length - 3}</span>}
+                {(picked.length || mains.length) > 3 && <span className="avatar-more">+{(picked.length || mains.length) - 3}</span>}
               </span>
               <span className="tool-pill-text">{t('flow.personas')}</span>
             </>
           }
         >
           {() => (
-            <div className="flow-persona-picks" role="group" aria-label={t('flow.personas')}>
-              <div className="persona-chips persona-chips-list">
-                {personas.map(({ persona, style, photo }) => {
-                  const on = picked.includes(persona.id);
-                  const name = persona.name || t('doc.unnamed');
-                  return (
-                    <button
-                      key={persona.id}
-                      className={cls('persona-chip', on && 'is-on')}
-                      aria-pressed={on}
-                      title={on ? t('flow.removePersona', { name }) : t('flow.addPersona', { name })}
-                      onClick={() => applyFlow((f) => fo.toggleNodePersona(f, id, persona.id))}
-                    >
-                      <span className="persona-chip-dot" style={{ background: personaAccent(persona.color, style).accent }}>
-                        {photo ? <img src={photo} alt="" /> : name.charAt(0).toUpperCase()}
-                      </span>
-                      {name}
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="flow-persona-picks">
+              <PersonaPicks personas={personas} picked={picked} onToggle={(pid) => applyFlow((f) => fo.toggleNodePersona(f, id, pid))} />
               {picked.length === 0 && (
-                <span className="hint">{mainName !== undefined ? t('flow.inheritPersona', { name: mainName || t('doc.unnamed') }) : t('flow.noPersonaHint')}</span>
+                <span className="hint">{mainName !== undefined ? t('flow.inheritPersona', { name: mainName }) : t('flow.noPersonaHint')}</span>
               )}
             </div>
           )}
@@ -126,7 +112,8 @@ function NodeControls({ flow, id }: { flow: Flow; id: string }) {
           <div className="divider" />
           <ColorMenu label={t('tool.fill')} list={FILL_SWATCHES} value={cur.bg} variant="fill" onPick={(bg, live) => set({ bg }, live)} />
           <ColorMenu label={t('tool.border')} list={BORDER_SWATCHES} value={cur.bc} variant="border" onPick={(bc, live) => set({ bc }, live)} />
-          <ColorMenu label={t('flow.topLine')} list={[accent, ...BORDER_SWATCHES.filter((c) => c !== accent && c !== BORDER_SWATCHES[0])]} value={flowCardTop(custom, accent)} variant="top" onPick={(top, live) => set({ top: top === accent && !custom?.bc ? undefined : top }, live)} />
+          {/* A choice's diamond has no top edge. */}
+          {node.kind !== 'choice' && <ColorMenu label={t('flow.topLine')} list={[accent, ...BORDER_SWATCHES.filter((c) => c !== accent && c !== BORDER_SWATCHES[0])]} value={flowCardTop(custom, accent)} variant="top" onPick={(top, live) => set({ top: top === accent && !custom?.bc ? undefined : top }, live)} />}
         </>
       )}
       {canHoldShot(node) && (

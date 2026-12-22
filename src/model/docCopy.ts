@@ -18,6 +18,7 @@
 
 import type { Id, MissionMapDoc, PersonaLinks, PersonaRef, PersonaSheetDoc, Project, ProjectDoc, Screen, Sitemap } from './types';
 import { addDoc, findDoc, sheetFor, sheetIdentity } from './project';
+import { flowPersonas, setFlowPersonas } from './links';
 import { projectPersonaInfos, resolveRef } from './personaLinks';
 import { PERSONA_PALETTE } from './theme';
 import { uid } from './ops';
@@ -137,10 +138,10 @@ function copyThere(source: Project, doc: ProjectDoc, target: Project, opts: Past
       return [{ id, kind: 'persona', name: doc.name, sheet: { ...sheet, name: who.name, role: who.role, color: who.color, link: null, sync: false } }];
     }
     case 'flow': {
-      const flow = clone(doc.flow);
+      let flow = clone(doc.flow);
       // The map part it details stays behind, unless that map is there too.
       if (flow.source && !findDoc(target, flow.source.docId)) delete flow.source;
-      if (flow.personaId && !known.has(flow.personaId)) delete flow.personaId;
+      flow = setFlowPersonas(flow, flowPersonas(flow).filter((p) => known.has(p)));
       flow.nodes = flow.nodes.map((n) => {
         if (!n.personaIds) return n;
         const kept = n.personaIds.filter((p) => known.has(p));

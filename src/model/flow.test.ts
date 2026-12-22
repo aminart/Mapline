@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import * as fo from './flow';
-import { FLOW, cellBox, flowLayout, nodeBox } from './flowLayout';
+import { FLOW, cellBox, diamondEdge, flowLayout, nodeBox } from './flowLayout';
 import { routeFlow } from '../lib/flowRoute';
 import type { Flow, FlowNode } from './types';
 
@@ -171,6 +171,16 @@ const onEdge = ([x, y]: [number, number], b: { x: number; y: number; w: number; 
   x >= b.x - 0.5 && x <= b.x + b.w + 0.5 && y >= b.y - 0.5 && y <= b.y + b.h + 0.5 &&
   (Math.abs(x - b.x) < 0.5 || Math.abs(x - b.x - b.w) < 0.5 || Math.abs(y - b.y) < 0.5 || Math.abs(y - b.y - b.h) < 0.5);
 
+/** Where an arrow may touch a card: the edge of a choice's diamond, or of any other box. */
+const touches = (p: [number, number], b: ReturnType<typeof nodeBox>) => {
+  if (!b.diamond) return onEdge(p, b);
+  const [rx, ry] = [b.w / 2, b.diamond / 2];
+  const [dx, dy] = [Math.abs(p[0] - b.x - rx), Math.abs(p[1] - b.y - ry)];
+  return Math.abs(rx - dx - diamondEdge(dy, ry, rx)) < 0.01 || Math.abs(ry - dy - diamondEdge(dx, rx, ry)) < 0.01;
+};
+/** A route without its ends: those that stop on a diamond enter its box. */
+const between = (points: [number, number][], own: boolean, box: ReturnType<typeof nodeBox>) => !(own && box.diamond) && crosses(points, box);
+
 describe('arrow routes', () => {
   it('never cross a card, in every direction, loops included', () => {
     // A 4 × 4 grid with holes, and an arrow between every pair of cards.
@@ -183,12 +193,12 @@ describe('arrow routes', () => {
     for (const { link, points } of routed) {
       for (const n of nodes) {
         const box = nodeBox(n);
-        expect(crosses(points, box), `${link.id} crosses ${n.id}: ${JSON.stringify(points)}`).toBe(false);
+        expect(between(points, n.id === link.from || n.id === link.to, box), `${link.id} crosses ${n.id}: ${JSON.stringify(points)}`).toBe(false);
       }
       const a = nodes.find((n) => n.id === link.from)!;
       const b = nodes.find((n) => n.id === link.to)!;
-      expect(onEdge(points[0], nodeBox(a)), `${link.id} starts off its card`).toBe(true);
-      expect(onEdge(points[points.length - 1], nodeBox(b)), `${link.id} ends off its card`).toBe(true);
+      expect(touches(points[0], nodeBox(a)), `${link.id} starts off its card`).toBe(true);
+      expect(touches(points[points.length - 1], nodeBox(b)), `${link.id} ends off its card`).toBe(true);
       // Orthogonal: every segment is horizontal or vertical.
       for (let i = 1; i < points.length; i++) expect(points[i][0] === points[i - 1][0] || points[i][1] === points[i - 1][1]).toBe(true);
     }
@@ -263,9 +273,9 @@ describe('cards that grow with their text', () => {
     expect(layout.rows[act.row]).toBe(180);
     expect(layout.rows[yes.row]).toBe(FLOW.cellH);
     expect(nodeBox(act, layout).h).toBe(180);
-    expect(nodeBox(choice, layout).h).toBe(FLOW.cellH);
+    expect(nodeBox(choice, layout).h).toBe(FLOW.choiceH);
     // Centred in the row, so cards side by side keep their arrows level.
-    expect(nodeBox(choice, layout).y + FLOW.cellH / 2).toBe(nodeBox(act, layout).y + 90);
+    expect(nodeBox(choice, layout).y + FLOW.choiceH / 2).toBe(nodeBox(act, layout).y + 90);
   });
 
   it('moves the rows below down', () => {
@@ -280,10 +290,45 @@ describe('cards that grow with their text', () => {
     const grid = { nodes, links, styles: {} };
     const tall = flowLayout(grid, Object.fromEntries(nodes.map((n, i) => [n.id, 96 + (i % 3) * 70])));
     for (const { link, points } of routeFlow(grid, tall)) {
-      for (const n of nodes) expect(crosses(points, nodeBox(n, tall)), `${link.id} crosses ${n.id}`).toBe(false);
-      expect(onEdge(points[0], nodeBox(nodes.find((n) => n.id === link.from)!, tall))).toBe(true);
-      expect(onEdge(points[points.length - 1], nodeBox(nodes.find((n) => n.id === link.to)!, tall))).toBe(true);
+      for (const n of nodes) expect(between(points, n.id === link.from || n.id === link.to, nodeBox(n, tall)), `${link.id} crosses ${n.id}`).toBe(false);
+      expect(touches(points[0], nodeBox(nodes.find((n) => n.id === link.from)!, tall))).toBe(true);
+      expect(touches(points[points.length - 1], nodeBox(nodes.find((n) => n.id === link.to)!, tall))).toBe(true);
     }
+  });
+});
+
+describe('choices as diamonds', () => {
+  const flow = fo.templateFlow('user', labels);
+  const [, act, choice, yes] = flow.nodes;
+
+  it('are as wide as the other cards, and a little taller', () => {
+    const layout = flowLayout(flow, {});
+    expect(nodeBox(choice, layout).w).toBe(nodeBox(act, layout).w);
+    expect(nodeBox(choice, layout).h).toBeGreaterThan(nodeBox(act, layout).h);
+  });
+
+  it('grow with their text, and keep their arrows level with the diamond when something hangs below', () => {
+    const layout = flowLayout(flow, { [choice.id]: 100, [`${choice.id}:foot`]: 200 });
+    const box = nodeBox(choice, layout);
+    expect(box.diamond).toBeGreaterThan(FLOW.choiceH);
+    expect(box.h).toBe(box.diamond! + 200);
+    const routed = routeFlow(flow, layout);
+    const into = routed.find((r) => r.link.to === choice.id)!.points;
+    expect(into[into.length - 1][1]).toBe(box.y + box.diamond! / 2);
+    expect(touches(into[into.length - 1], box)).toBe(true);
+    expect(touches(routed.find((r) => r.link.to === yes.id)!.points[0], box)).toBe(true);
+  });
+
+  it('find the branches without an answer, once there are several', () => {
+    expect(fo.unansweredLinks(flow)).toEqual([]);
+    const more = fo.addNode(flow, choice.id, 'right').flow;
+    const [link] = fo.unansweredLinks(more);
+    expect(link.from).toBe(choice.id);
+    expect(fo.unansweredLinks(fo.updateFlowLink(more, link.id, { label: 'Plus tard' }))).toEqual([]);
+    // A single way out: no question to answer yet.
+    const single = fo.templateFlow('blank', labels);
+    const one = fo.insertOnLink(single, single.links[0].id, 'choice').flow;
+    expect(fo.unansweredLinks(one)).toEqual([]);
   });
 });
 
@@ -436,6 +481,8 @@ describe('card personas in project files', () => {
     const [a, b, c] = doc.flow.nodes;
     const saved = { ...project, docs: [{ ...doc, flow: fo.setNodePersonas(doc.flow, b.id, ['p1', 'p2']) }] };
     expect(parse(serialize(saved))).toEqual(saved);
+    const forTwo = { ...project, docs: [{ ...doc, flow: { ...doc.flow, personaId: 'p1', otherPersonaIds: ['p2'] } }] };
+    expect(parse(serialize(forTwo))).toEqual(forTwo);
     const old = {
       ...project,
       docs: [{ ...doc, flow: { ...doc.flow, nodes: [a, { ...b, personaId: 'p1' }, { ...c, personaId: null }, ...doc.flow.nodes.slice(3)] } }],
