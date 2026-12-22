@@ -58,6 +58,16 @@ export function contrast(a: string, b: string): number {
   return (x + 0.05) / (y + 0.05);
 }
 
+/** `hex`, made as much lighter as it takes to reach `ratio` against the dark `bg`; its hue kept. */
+export function onDark(hex: string, bg: string, ratio: number): string {
+  const rgb = parseHex(hex);
+  if (!rgb) return LIGHT;
+  const hsl = rgbToHsl(...rgb);
+  let out = toHex(...rgb);
+  for (let l = hsl.l; contrast(out, bg) < ratio && l < 1; l += 0.02) out = hslToHex({ ...hsl, l: Math.min(1, l + 0.02) });
+  return out;
+}
+
 const DARK = '#191B20';
 const LIGHT = '#FFFFFF';
 

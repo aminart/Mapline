@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { boundsOf, outerRects, presentationHtml, scriptJson, type HtmlPresentation } from './exportHtml';
+import { DYNAMIC_KEYS, translate, type Lang } from '../i18n';
+import { boundsOf, dynamicHtml, outerRects, presentationHtml, scriptJson, type HtmlPresentation } from './exportHtml';
 
 const sample: HtmlPresentation = {
   title: 'Projet </script><b>',
@@ -49,6 +50,26 @@ describe('presentationHtml', () => {
     const json = html.slice(html.indexOf('id="mapline-data">') + 'id="mapline-data">'.length, html.indexOf('</script>', html.indexOf('id="mapline-data">')));
     expect(JSON.parse(json)).toEqual(sample);
     expect(JSON.parse(scriptJson({ a: ' <>' }))).toEqual({ a: ' <>' });
+  });
+});
+
+describe('dynamicHtml', () => {
+  const strings = (lang: Lang) => Object.fromEntries(DYNAMIC_KEYS.map((k) => [k.slice('dyn.'.length), translate(lang, k)]));
+  const html = dynamicHtml({ title: '</script><b>', people: [], docs: [] }, 'fr', { ...strings('fr'), noscript: 'JS' });
+
+  it('is one page that loads nothing from elsewhere, its texts kept from closing its scripts', () => {
+    expect(html).toContain("default-src 'none'");
+    expect(html).not.toMatch(/(src|href)=["']?https?:/i);
+    expect(html).not.toMatch(/url\(["']?https?:/i);
+    const data = html.slice(html.indexOf('id="mapline-data">'));
+    expect(data.slice(0, data.indexOf('</script>'))).not.toContain('<');
+    expect(html).toContain('<title>&lt;/script&gt;&lt;b&gt;</title>');
+  });
+
+  it('has a text for each one the page asks for, in both languages', () => {
+    const asked = [...html.matchAll(/\b(?:t|count)\('(\w+)'/g)].map((m) => m[1]);
+    expect(asked.length).toBeGreaterThan(50);
+    for (const lang of ['fr', 'en'] as const) for (const key of asked) expect(strings(lang)).toHaveProperty(key);
   });
 });
 

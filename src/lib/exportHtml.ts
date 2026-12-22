@@ -3,9 +3,12 @@
 
 import playerJs from './htmlPresentation/player.js?raw';
 import playerCss from './htmlPresentation/player.css?raw';
+import dynamicJs from './htmlPresentation/dynamic.js?raw';
+import dynamicCss from './htmlPresentation/dynamic.css?raw';
 import roboto400 from '@fontsource/roboto/files/roboto-latin-400-normal.woff2?inline';
 import roboto500 from '@fontsource/roboto/files/roboto-latin-500-normal.woff2?inline';
 import roboto700 from '@fontsource/roboto/files/roboto-latin-700-normal.woff2?inline';
+import type { DynProject } from '../model/dynamicData';
 import { freezeTexts, layoutOffset, withExportLayout, type RenderOptions } from './exportImage';
 
 /** A box on the document, in layout pixels: x, y, width, height. */
@@ -109,25 +112,37 @@ const CSP = "default-src 'none'; img-src data: blob:; font-src data:; style-src 
 
 const ICON = (d: string) => `<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
-/** The whole page: its pictures, its data and the script that presents them. */
-export function presentationHtml(p: HtmlPresentation): string {
-  const s = p.strings;
+/** A page of its own: its fonts, its styles, its data and the script that shows them. */
+function pageHtml(page: { lang: string; title: string; noscript: string; css: string; body: string; data: unknown; js: string }): string {
   return `<!doctype html>
-<html lang="${escapeHtml(p.lang)}">
+<html lang="${escapeHtml(page.lang)}">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="Mapline">
-<title>${escapeHtml(s.title)}</title>
+<title>${escapeHtml(page.title)}</title>
 <style>
 ${FONTS}
-${playerCss}
+${page.css}
 </style>
 </head>
 <body>
-<noscript><p style="padding:32px">${escapeHtml(s.noscript)}</p></noscript>
-<main class="stage" aria-label="${escapeHtml(p.title)}"></main>
+<noscript><p style="padding:32px">${escapeHtml(page.noscript)}</p></noscript>
+${page.body}
+<script type="application/json" id="mapline-data">${scriptJson(page.data)}</script>
+<script>
+${page.js}
+</script>
+</body>
+</html>
+`;
+}
+
+/** The presentation of the app, document by document: its pictures, its data and the script that presents them. */
+export function presentationHtml(p: HtmlPresentation): string {
+  const s = p.strings;
+  const body = `<main class="stage" aria-label="${escapeHtml(p.title)}"></main>
 <aside class="present-shots" aria-label="${escapeHtml(s.shots)}" hidden></aside>
 <div class="present-bar" role="toolbar" aria-label="${escapeHtml(s.bar)}">
 <button type="button" class="present-btn" data-go="prev" aria-label="${escapeHtml(s.prev)}" title="${escapeHtml(s.prev)}">${ICON('M10 3.5 5.5 8l4.5 4.5')}</button>
@@ -136,14 +151,41 @@ ${playerCss}
 <span class="present-flows"></span>
 <span class="present-hint">${escapeHtml(s.hint)}</span>
 <button type="button" class="present-btn" data-go="full" aria-label="${escapeHtml(s.fullscreen)}" title="${escapeHtml(s.fullscreen)}">${ICON('M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10')}</button>
+</div>`;
+  return pageHtml({ lang: p.lang, title: s.title, noscript: s.noscript, css: playerCss, body, data: p, js: playerJs });
+}
+
+/** The page's own texts, by their name in dynamic.js. */
+export type DynamicStrings = Record<string, string>;
+
+/** The "dynamic" presentation: a persona to follow, a camera going from step to step. */
+export function dynamicHtml(project: DynProject, lang: string, strings: DynamicStrings): string {
+  const s = (key: string) => escapeHtml(strings[key] ?? '');
+  const button = (id: string, label: string, d: string) => `<button type="button" class="btn btn-icon" id="${id}" aria-label="${label}" title="${label}">${ICON(d)}</button>`;
+  const body = `<div id="stage" aria-hidden="true"><div id="world"></div></div>
+<section id="intro">
+<p class="project">${escapeHtml(project.title)}</p>
+<h1 id="ask"></h1>
+<p id="sum"></p>
+<div id="who"></div>
+<div id="also"></div>
+</section>
+<header id="top">
+${button('home', s('home'), 'M2.5 7.5 8 2.8l5.5 4.7M4 6.5v6.7h8V6.5')}
+<nav id="tabs" aria-label="${s('tabs')}"></nav>
+<div id="faces" role="group" aria-label="${s('faces')}"></div>
+${button('full', s('fullscreen'), 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10')}
+</header>
+<footer id="bar">
+<div id="track"></div>
+<div id="cap" aria-live="polite"></div>
+<div id="nav">
+<button type="button" class="btn btn-icon" id="play"></button>
+${button('prev', s('prev'), 'M10 3.5 5.5 8l4.5 4.5')}
+<button type="button" class="btn btn-main" id="next"></button>
 </div>
-<script type="application/json" id="mapline-data">${scriptJson(p)}</script>
-<script>
-${playerJs}
-</script>
-</body>
-</html>
-`;
+</footer>`;
+  return pageHtml({ lang, title: project.title, noscript: strings.noscript ?? '', css: dynamicCss, body, data: { ...project, lang, strings }, js: dynamicJs });
 }
 
 /* ---------- Capture, from the document shown in the app ---------- */

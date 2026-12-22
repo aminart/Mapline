@@ -16,7 +16,7 @@ const OPTIONS_KEY = 'mapline:export';
 const FORMATS: ExportFormat[] = ['png', 'jpeg', 'pdf', 'pptx', 'html', 'csv'];
 const SCALES = [1, 2, 3];
 
-const DEFAULTS: ExportOptions = { format: 'png', scale: 2, transparent: false, storyboard: true, info: true, pdfLayout: 'a4', overview: true, notes: true, slides: 'project', slidePhases: true, slideMode: 'edit', sitemapPages: 'branches' };
+const DEFAULTS: ExportOptions = { format: 'png', scale: 2, transparent: false, storyboard: true, info: true, pdfLayout: 'a4', overview: true, notes: true, slides: 'project', slidePhases: true, slideMode: 'edit', sitemapPages: 'branches', htmlStyle: 'classic' };
 const PDF_LAYOUTS: PdfLayout[] = ['single', 'a4', 'a3', 'phases'];
 
 function loadOptions(): ExportOptions {
@@ -35,6 +35,7 @@ function loadOptions(): ExportOptions {
       slidePhases: saved.slidePhases !== false,
       slideMode: saved.slideMode === 'image' ? 'image' : 'edit',
       sitemapPages: saved.sitemapPages === 'fit' ? 'fit' : 'branches',
+      htmlStyle: saved.htmlStyle === 'dynamic' ? 'dynamic' : 'classic',
     };
   } catch {
     return DEFAULTS;
@@ -95,6 +96,8 @@ export function ExportDialog() {
   };
 
   const isImage = shown.format !== 'csv';
+  // Made of texts, not of a picture of the boards: no resolution.
+  const isDynamic = shown.format === 'html' && opts.htmlStyle === 'dynamic';
   const render = { scale: opts.scale, transparent: shown.format === 'png' && opts.transparent, storyboard: opts.storyboard, info: opts.info };
   // JPEG, PDF and slides have no transparency: square corners on white.
   const flat = shown.format === 'jpeg' || shown.format === 'pdf' || shown.format === 'pptx';
@@ -152,6 +155,18 @@ export function ExportDialog() {
           </div>
         </fieldset>
 
+        {shown.format === 'html' && (
+          <fieldset className="field-group">
+            <legend>{t('export.html.style')}</legend>
+            <div className="segmented segmented-sm">
+              {(['classic', 'dynamic'] as const).map((v) => (
+                <button key={v} type="button" className={cls(opts.htmlStyle === v && 'is-on')} aria-pressed={opts.htmlStyle === v} onClick={() => update({ htmlStyle: v })}>
+                  {t(`export.html.${v}`)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
         {shown.format === 'html' && docCount > 1 && (
           <fieldset className="field-group export-docs">
             <legend>{t('export.html.docs')}</legend>
@@ -181,7 +196,7 @@ export function ExportDialog() {
         {isOpen && shown.format === 'html' && !htmlEmpty && <ExportCheck docIds={docCount > 1 && !htmlAll ? picked : project.docs.map((d) => d.id)} />}
         {isImage && (
           <div className="export-options">
-            {!(shown.format === 'pptx' && opts.slideMode === 'edit') && (
+            {!(shown.format === 'pptx' && opts.slideMode === 'edit') && !isDynamic && (
               <fieldset className="field-group">
                 <legend>{t('export.resolution')}</legend>
                 <div className="segmented segmented-sm">
@@ -260,7 +275,7 @@ export function ExportDialog() {
                 <span>{t('export.slidePhases')}</span>
               </label>
             )}
-            {shown.format === 'html' && <p className="muted-sm export-note">{t(docCount > 1 && !htmlAll ? 'export.html.noteSome' : 'export.html.note')}</p>}
+            {shown.format === 'html' && <p className="muted-sm export-note">{t(isDynamic ? 'export.html.dynamicNote' : docCount > 1 && !htmlAll ? 'export.html.noteSome' : 'export.html.note')}</p>}
             {shown.format === 'pdf' && shown.pdfLayout !== 'single' && (
               <label className="toggle toggle-inline">
                 <input type="checkbox" checked={opts.overview} onChange={(e) => update({ overview: e.target.checked })} />
