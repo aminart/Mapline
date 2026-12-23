@@ -122,6 +122,8 @@
   let H = 0;
   let narrow = false;
   let dragged = false;
+  /** Zoomed in by hand: the stop can then be moved about, and a swipe no longer turns it. */
+  let zoomed = false;
   let view = { intro: true, sc: null, who: null, i: 0 };
   /** The persona followed, kept from tab to tab. */
   let followed = null;
@@ -625,7 +627,19 @@
         const w = doc.ratio >= 1 ? 440 : 340 * doc.ratio;
         shot.style.width = `${w}px`;
         shot.style.height = `${w / doc.ratio}px`;
+        shot.title = t('shotZoom');
         n.shot = put(sc, shot);
+        // A click fills the screen with it; another goes back.
+        shot.addEventListener('click', () => {
+          if (dragged || move) return;
+          stop();
+          if (zoomed) return goTo(view.i);
+          const s = n.shot;
+          const a = area();
+          Object.assign(cam, { x: s.x, y: s.y, z: Math.min((a.w - 32) / (wide(s) * s.s), (a.h - 32) / (tall(s) * s.s)) });
+          zoomed = true;
+          place();
+        });
       }
       nodes.set(c.id, n);
     }
@@ -640,6 +654,20 @@
     for (const l of links) {
       const e = connect(sc, nodes.get(l.from), nodes.get(l.to), { label: l.label, color: l.label ? ACCENT : '#6E76A3' });
       e.link = l;
+      // An answer on the flow is taken like its card.
+      if (e.tag && links.filter((x) => x.from === l.from).length > 1) {
+        e.tag.classList.add('is-answer');
+        e.tag.setAttribute('role', 'button');
+        e.tag.addEventListener('click', () => {
+          if (dragged) return;
+          const j = path.indexOf(l.from);
+          if (j < 0 || j >= view.i) return;
+          stop();
+          path = [...path.slice(0, j + 1), l.to];
+          pickAt = -1;
+          show(tab, view.who, j + 2);
+        });
+      }
     }
     const outs = (id) => links.filter((l) => l.from === id);
     // Where it starts: its start cards, else those nothing leads to, else the first one.
@@ -659,6 +687,39 @@
       show(tab, view.who, path.length);
     }
     const cut = (i) => (i ? outs(path[i - 1]) : starts.map((c) => ({ to: c.id, label: nodes.get(c.id).text })));
+    /** At a choice, the answer ↑ ↓ stand on: the one taken before, else the first. */
+    let pick = 0;
+    let pickAt = -1;
+    const atChoice = (i) => i > 0 && i <= path.length && outs(path[i - 1]).length > 1;
+    const picked = (i) => {
+      const ways = outs(path[i - 1]);
+      if (pickAt !== i) {
+        pick = Math.max(0, ways.findIndex((l) => l.to === path[i]));
+        pickAt = i;
+      }
+      return ways[Math.min(pick, ways.length - 1)];
+    };
+    /** ↑ ↓: from answer to answer at a choice, else to the card stacked above or below on another answer. */
+    sc.vertical = (d) => {
+      const i = view.i;
+      if (atChoice(i)) {
+        const ways = outs(path[i - 1]);
+        picked(i);
+        const k = Math.max(0, Math.min(ways.length - 1, pick + d));
+        if (k === pick) return false;
+        pick = k;
+        goTo(i);
+        return true;
+      }
+      if (i < 2 || i > path.length) return false;
+      const ways = outs(path[i - 2]);
+      const k = ways.findIndex((l) => l.to === path[i - 1]) + d;
+      if (ways.length < 2 || k < 0 || k >= ways.length) return false;
+      path = [...path.slice(0, i - 1), ways[k].to];
+      pickAt = -1;
+      goTo(i);
+      return true;
+    };
     sc.restart = () => {
       path = [];
     };
@@ -677,6 +738,12 @@
     sc.max = () => path.length + (done() ? 1 : 0);
     /** Makes room for the next card: false at a choice, which is the viewer's (`auto` takes the first answer). */
     sc.ahead = (auto) => {
+      // At a choice, the answer picked; what came after another one is dropped.
+      if (atChoice(view.i)) {
+        const way = picked(view.i);
+        if (path[view.i] !== way.to) path = [...path.slice(0, view.i), way.to];
+        return true;
+      }
       if (view.i < sc.max()) return true;
       if (view.i > path.length) return false;
       const ways = cut(view.i);
@@ -684,7 +751,7 @@
       path.push(ways[0].to);
       return true;
     };
-    sc.canGo = () => view.i < sc.max() || (view.i <= path.length && cut(view.i).length === 1);
+    sc.canGo = () => view.i < sc.max() || (view.i <= path.length && cut(view.i).length >= 1);
 
     /** Rows and columns as in the app, as far apart as their cards need. */
     function grid(spread) {
@@ -738,6 +805,7 @@
         else set(s, x + (ways.length > 1 ? -1 : 1) * (wide(here) / 2 + 28 + wide(s) / 2), y, 1, 1, 220);
         shown.push(s);
       }
+      const way = ways.length > 1 ? picked(i) : null;
       if (ways.length > 1) {
         const two = narrow && ways.length === 2;
         const hs = ways.map((l) => tall(nodes.get(l.to)));
@@ -749,7 +817,8 @@
           set(n, two ? x + (j - 0.5) * 262 : x + (narrow ? 0 : 420), two ? top + hs[j] / 2 : top + hs[j] / 2, 1, 1, 260 + j * 110);
           if (!two) top += hs[j] + (narrow ? 34 : 60);
           shown.push(n);
-          light(sc.edges.find((e) => e.link === l), 1, true);
+          n.el.classList.toggle('is-picked', l === way);
+          light(sc.edges.find((e) => e.link === l), l === way ? 1 : 0.45, true);
         });
       }
       const v = been.length - 1;
@@ -783,8 +852,7 @@
       const n = nodes.get(path[i - 1]);
       const ways = outs(n.card.id);
       const who = n.card.people.map((p) => people[p].name).join(', ');
-      say(c, ways.length > 1 ? t('yourChoice') : who || t(n.card.kind === 'start' ? 'start' : n.card.kind === 'end' ? 'end' : 'flow'), firstLine(n.text));
-      if (ways.length > 1) c.append(hops(ways.map((l) => ({ text: l.label || firstLine(nodes.get(l.to).text), color: '#EDEFF8', cls: 'is-big', go: () => choose(l.to) }))));
+      say(c, ways.length > 1 ? t('yourChoice') : who || t(n.card.kind === 'start' ? 'start' : n.card.kind === 'end' ? 'end' : 'flow'), firstLine(n.text), ways.length > 1 ? t(narrow ? 'choiceTap' : 'choiceKeys') : undefined);
     };
     sc.label = (k) => (k === 0 ? t('overview') : k > path.length ? t('recap') : firstLine(nodes.get(path[k - 1]).text));
     sc.first = () => t('begin');
@@ -1217,7 +1285,7 @@
   function clear(sc) {
     for (const n of sc.nodes) {
       n.to = null;
-      n.el.classList.remove('is-open', 'is-main');
+      n.el.classList.remove('is-open', 'is-main', 'is-picked');
     }
     for (const e of sc.edges) light(e, 0);
   }
@@ -1233,6 +1301,7 @@
     if (who != null) followed = who;
     const here = who != null && sc.people.includes(who) ? who : sc.always ? sc.people[0] : null;
     view = { sc, who: here, i };
+    zoomed = false;
     sc.root.hidden = false;
     sc.ready?.();
     view.i = Math.max(0, Math.min(sc.max(), i));
@@ -1406,6 +1475,7 @@
   function playIcon() {
     $('play').replaceChildren(timer ? icon('M5 3.5v9M11 3.5v9') : icon('M5 3.5v9l7-4.5z', true));
     $('play').setAttribute('aria-label', t(timer ? 'pause' : 'play'));
+    $('play').title = t(timer ? 'pause' : 'playHint');
   }
   function stop() {
     if (!timer) return;
@@ -1501,17 +1571,26 @@
     } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
       e.preventDefault();
       $('prev').click();
-    } else if (e.key === 'Escape' && !document.fullscreenElement) $('home').click();
+    } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !view.intro) {
+      e.preventDefault();
+      stop();
+      view.sc.vertical?.(e.key === 'ArrowUp' ? -1 : 1);
+    } else if ((e.key === '+' || e.key === '=' || e.key === '-') && !view.intro) {
+      const a = area();
+      zoomAt(e.key === '-' ? 1 / 1.4 : 1.4, a.cx, a.cy);
+    } else if (e.key === '0' && !view.intro) goTo(view.i); else if (e.key === 'Escape' && !document.fullscreenElement) $('home').click();
     else if (e.key === 'f' || e.key === 'F') $('full').click();
     else if (nth >= 0) [...$(view.intro ? 'who' : 'faces').children].filter((b) => !b.hidden)[nth]?.click();
   });
 
   // A whole board can be moved and zoomed; elsewhere a swipe goes to the next stop.
-  const free = () => !view.intro && view.who == null && (view.i === 0 || view.sc.kind === 'map');
+  const free = () => !view.intro && (zoomed || (view.who == null && (view.i === 0 || view.sc.kind === 'map')));
   const touches = new Map();
   let grab = null;
   function zoomAt(k, x, y) {
-    const z = Math.max(0.05, Math.min(2.5, cam.z * k));
+    if (move) return;
+    zoomed = true;
+    const z = Math.max(0.05, Math.min(8, cam.z * k));
     const [wx, wy] = [cam.x + (x - cam.cx) / cam.z, cam.y + (y - cam.cy) / cam.z];
     Object.assign(cam, { z, x: wx - (x - cam.cx) / z, y: wy - (y - cam.cy) / z });
     place();
@@ -1532,7 +1611,7 @@
     if (Math.hypot(e.clientX - grab.x, e.clientY - grab.y) > 8) dragged = true;
     if (!dragged && !grab.last) return;
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (!free() || move) return;
+    if ((!free() && touches.size < 2) || move) return;
     if (touches.size === 2 && grab.last) {
       const p = pinch();
       cam.x -= (p.x - grab.last.x) / cam.z;
@@ -1558,7 +1637,7 @@
   stage.addEventListener(
     'wheel',
     (e) => {
-      if (!free() || move) return;
+      if (view.intro || move) return;
       zoomAt(Math.exp(-e.deltaY / 500), e.clientX, e.clientY);
     },
     { passive: true },

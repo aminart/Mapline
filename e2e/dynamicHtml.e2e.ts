@@ -83,8 +83,31 @@ test('exports a presentation that follows a persona, without the app or a networ
   await expect(title).toHaveText('Besoin de soin');
   await next.click();
   await expect(title).toHaveText('Déjà un compte ?');
-  await expect(next).toBeDisabled();
-  await page.locator('.hops').getByRole('button', { name: 'Non' }).click();
+  // ↑ ↓ stand on an answer (the first to begin with), → follows it.
+  await expect(page.locator('#cap p')).toContainText('↑ ↓ pour choisir la réponse');
+  await expect(page.locator('.card.is-picked')).toHaveText(/Se connecte/);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.card.is-picked')).toHaveText(/Crée son compte/);
+  await page.keyboard.press('ArrowRight');
+  await expect(title).toHaveText('Crée son compte');
+  // The card stacked above, on the other answer, and back.
+  await page.keyboard.press('ArrowUp');
+  await expect(title).toHaveText('Se connecte');
+  await page.keyboard.press('ArrowDown');
+  await expect(title).toHaveText('Crée son compte');
+  // Zoomed by hand, then framed again.
+  const world = page.locator('#world');
+  const framed = await world.getAttribute('style');
+  await page.keyboard.press('+');
+  await expect(world).not.toHaveAttribute('style', framed!);
+  await page.keyboard.press('0');
+  await expect(title).toHaveText('Crée son compte');
+  // An answer on the flow is clicked like its card.
+  await page.keyboard.press('ArrowLeft');
+  await expect(title).toHaveText('Déjà un compte ?');
+  await page.locator('.tag.is-answer').filter({ hasText: 'Oui' }).click();
+  await expect(title).toHaveText('Se connecte');
+  await page.keyboard.press('ArrowDown');
   await expect(title).toHaveText('Crée son compte');
   // A reload keeps the place, and the way taken.
   await page.reload();
