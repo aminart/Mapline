@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { askConfirm } from './lib/confirm';
-import { activeMap, t, useStore } from './store';
+import { activeFlow, activeMap, t, useStore } from './store';
 import { isDesktop, openProject, openProjectAt, saveExport, saveProject } from './lib/fileio';
 import { forgetRecent, rememberRecent } from './lib/recent';
 import { boardRef } from './components/Board';
 import { layoutOffset, measureLayout, nextFrame, renderBoardCanvas, withExportLayout, type BoardLayout, type RenderOptions } from './lib/exportImage';
 import { boardShapes, sliceShapes, type Shape } from './lib/boardShapes';
-import { crop, pdfDocument, planPhasePages, sitemapPdfDocument, type BranchArea, type PdfLayout, type SitemapPdfLayout } from './lib/exportPdf';
+import { crop, pdfDocument, type PdfShot, planPhasePages, sitemapPdfDocument, type BranchArea, type PdfLayout, type SitemapPdfLayout } from './lib/exportPdf';
 import { branchIds, findScreen, presentParts, sitemapStats, viewAs } from './model/sitemap';
 import { knownAs, presentPersonas, sitemapPersonas } from './model/sitemapPersonas';
 import { pptxDocument, type Slide } from './lib/exportPptx';
@@ -24,7 +24,7 @@ import { uid } from './model/ops';
 import { makeTarget } from './model/states';
 import { collectNotes, normalizePhases, phaseIndexOf } from './model/ops';
 import { flowColumns, flowStepName } from './model/flow';
-import { columnShots } from './model/flowShots';
+import { cardsWithShots, columnShots } from './model/flowShots';
 import { flowsDetailing } from './model/links';
 import { boundsOf, captureForHtml, captureSitemapForHtml, dynamicHtml, presentationHtml, type HtmlDoc } from './lib/exportHtml';
 import { DYNAMIC_KEYS } from './i18n';
@@ -295,6 +295,8 @@ export interface ExportOptions extends RenderOptions {
   overview: boolean;
   /** PDF: the activity notes as an appendix. */
   notes: boolean;
+  /** PDF of a flow: each capture on a page of its own, after the flow. */
+  shotPages?: boolean;
   /** PowerPoint: the active document only, or every document of the project. */
   slides: 'doc' | 'project';
   /** PowerPoint: a map gets one slide per phase rather than one for the whole map. */
@@ -347,6 +349,17 @@ function seenAsName(): string {
   return p ? ` - ${p.name || t('doc.unnamed')}` : '';
 }
 
+/** The active flow's captures, in reading order, for their pages in the PDF. */
+function pdfShots(state: ReturnType<typeof useStore.getState>): PdfShot[] {
+  if (findDoc(state.project, state.docId)?.kind !== 'flow') return [];
+  const flow = activeFlow(state);
+  if (!flow) return [];
+  return cardsWithShots(flow).map((n) => {
+    const [first = '', ...rest] = n.text.trim().split('\n');
+    return { src: n.img!, name: first.trim() || t('doc.unnamed'), text: rest.join(' ').replace(/\s+/g, ' ').trim() };
+  });
+}
+
 async function exportNow(opts: ExportOptions): Promise<boolean> {
   const state = useStore.getState();
   const doc = activeMap(state);
@@ -389,6 +402,7 @@ async function exportNow(opts: ExportOptions): Promise<boolean> {
         mode: single ? 'fit' : opts.pdfLayout,
         overview: opts.overview,
         notes: opts.notes && !single ? collectNotes(doc) : [],
+        shots: opts.shotPages === false ? [] : pdfShots(state),
         labels: {
           page: (n, total) => t('pdf.page', { n, total }),
           steps: (from, to) => t('pdf.steps', { from, to }),
@@ -396,6 +410,7 @@ async function exportNow(opts: ExportOptions): Promise<boolean> {
           phase: (n) => t('pdf.phase', { n }),
           overview: t('pdf.overview'),
           notes: t('pdf.notes'),
+          shot: (n, total) => t('pdf.shot', { n, total }),
         },
       });
       await saveExport(pdf, title, 'pdf', t('file.pdf'));

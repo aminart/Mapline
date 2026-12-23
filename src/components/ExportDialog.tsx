@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useRef, useState } from 'react';
-import { useMap, useStore, useT } from '../store';
+import { activeFlow, useMap, useStore, useT } from '../store';
+import { cardsWithShots } from '../model/flowShots';
 import { copyBoard, docLabel, exportBoard, type ExportOptions } from '../actions';
 import type { ExportFormat } from '../lib/exportFormats';
 import type { PdfLayout } from '../lib/exportPdf';
@@ -16,7 +17,7 @@ const OPTIONS_KEY = 'mapline:export';
 const FORMATS: ExportFormat[] = ['png', 'jpeg', 'pdf', 'pptx', 'html', 'csv'];
 const SCALES = [1, 2, 3];
 
-const DEFAULTS: ExportOptions = { format: 'png', scale: 2, transparent: false, storyboard: true, info: true, pdfLayout: 'a4', overview: true, notes: true, slides: 'project', slidePhases: true, slideMode: 'edit', sitemapPages: 'branches', htmlStyle: 'classic' };
+const DEFAULTS: ExportOptions = { format: 'png', scale: 2, transparent: false, storyboard: true, info: true, pdfLayout: 'a4', overview: true, notes: true, shotPages: true, slides: 'project', slidePhases: true, slideMode: 'edit', sitemapPages: 'branches', htmlStyle: 'classic' };
 const PDF_LAYOUTS: PdfLayout[] = ['single', 'a4', 'a3', 'phases'];
 
 function loadOptions(): ExportOptions {
@@ -31,6 +32,7 @@ function loadOptions(): ExportOptions {
       pdfLayout: PDF_LAYOUTS.includes(saved.pdfLayout as PdfLayout) ? (saved.pdfLayout as PdfLayout) : DEFAULTS.pdfLayout,
       overview: saved.overview !== false,
       notes: saved.notes !== false,
+      shotPages: saved.shotPages !== false,
       slides: saved.slides === 'doc' ? 'doc' : 'project',
       slidePhases: saved.slidePhases !== false,
       slideMode: saved.slideMode === 'image' ? 'image' : 'edit',
@@ -54,6 +56,10 @@ export function ExportDialog() {
   const hasStoryboard = useMap((m) => m.storyboard);
   const hasInfo = useMap((m) => m.textRows.length > 0);
   const noteCount = useMap((m) => collectNotes(m).length);
+  const shotCount = useStore((s) => {
+    const flow = findDoc(s.project, s.docId)?.kind === 'flow' ? activeFlow(s) : undefined;
+    return flow ? cardsWithShots(flow).length : 0;
+  });
   const ref = useRef<HTMLDialogElement>(null);
   const [opts, setOpts] = useState<ExportOptions>(loadOptions);
   // Sheets and flows: one picture, no table.
@@ -280,6 +286,12 @@ export function ExportDialog() {
               <label className="toggle toggle-inline">
                 <input type="checkbox" checked={opts.overview} onChange={(e) => update({ overview: e.target.checked })} />
                 <span>{t('export.overviewPage')}</span>
+              </label>
+            )}
+            {shown.format === 'pdf' && shotCount > 0 && (
+              <label className="toggle toggle-inline">
+                <input type="checkbox" checked={opts.shotPages !== false} onChange={(e) => update({ shotPages: e.target.checked })} />
+                <span>{t('export.shotPages', { n: shotCount })}</span>
               </label>
             )}
             {shown.format === 'pdf' && noteCount > 0 && (

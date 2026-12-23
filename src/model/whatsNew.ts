@@ -42,8 +42,8 @@ export const RELEASE_NOTES: ReleaseNotes[] = [
       {
         title: { fr: 'Flow', en: 'Flows' },
         text: {
-          fr: 'Les choix sont des losanges, chaque branche porte sa réponse, et un flow peut être pour plusieurs personas. Les captures sont en 16:9 par défaut.',
-          en: 'Choices are diamonds, each branch carries its answer, and a flow can be for several personas. Captures are 16:9 by default.',
+          fr: 'Les choix sont des losanges, chaque branche porte sa réponse, et un flow peut être pour plusieurs personas. Les captures sont en 16:9 par défaut, et le PDF d’un flow les donne en grand, une page par capture.',
+          en: 'Choices are diamonds, each branch carries its answer, and a flow can be for several personas. Captures are 16:9 by default, and a flow’s PDF shows them full size, a page each.',
         },
       },
       {
