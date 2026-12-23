@@ -222,7 +222,7 @@ function linksThere(source: Project, links: PersonaLinks, target: Project, known
       gone.add(n.id);
       return [];
     }
-    const local = { id: uid(), name: info.name, role: info.role, color: info.hex ?? PERSONA_PALETTE[info.color % PERSONA_PALETTE.length].color };
+    const local = { id: uid(), name: info.name, role: info.role, color: info.hex ?? PERSONA_PALETTE[info.color % PERSONA_PALETTE.length].color, ...(info.system ? { system: true } : {}) };
     locals.push(local);
     return [{ ...n, ref: { kind: 'local' as const, id: local.id } }];
   });

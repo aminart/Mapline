@@ -46,8 +46,9 @@
     img.draggable = false;
     return img;
   }
+  // Software or a system gets a rounded square, a person a circle.
   const face = (p, cls) => {
-    const e = el('span', cls, p.photo ? image(p.photo) : p.initials);
+    const e = el('span', p.system ? `${cls} is-system` : cls, p.photo ? image(p.photo) : p.initials);
     e.setAttribute('aria-hidden', 'true');
     return e;
   };
@@ -1064,6 +1065,7 @@
       filled = person;
       const p = people[person];
       portrait.el.replaceChildren(p.photo ? image(p.photo) : p.initials);
+      portrait.el.classList.toggle('is-system', !!p.system);
       const list = blocksOf(sheets.find((s) => s.person === person));
       while (pool.length < list.length) {
         const n = put(sc, el('button', 'block'), () => show(tab, view.who, used.indexOf(n) + 1));
@@ -1145,7 +1147,7 @@
     const ring = [...new Map(doc.people.map((p) => [p.person, p])).values()].sort((a, b) => Math.atan2(a.y - my, a.x - mx) - Math.atan2(b.y - my, b.x - mx));
     for (const { person } of ring) {
       const p = people[person];
-      nodes.set(person, put(sc, tint(el('button', 'person', el('span', 'person-face', p.photo ? image(p.photo) : p.initials), el('span', 'person-name', p.name)), p.color), () => show(tab, person, 0)));
+      nodes.set(person, put(sc, tint(el('button', 'person', el('span', p.system ? 'person-face is-system' : 'person-face', p.photo ? image(p.photo) : p.initials), el('span', 'person-name', p.name)), p.color), () => show(tab, person, 0)));
     }
     // Several links between the same two are bent apart.
     const pairs = new Map();
@@ -1511,7 +1513,7 @@
       b.addEventListener('mouseenter', () => preview(p));
       b.addEventListener('mouseleave', () => preview(null));
       $('who').append(b);
-      const f = tint(el('button', '', face(people[p], 'face')), color);
+      const f = tint(el('button', people[p].system ? 'is-system' : '', face(people[p], 'face')), color);
       f.type = 'button';
       f.dataset.person = p;
       f.title = role ? `${name}, ${role}` : name;

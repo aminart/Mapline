@@ -103,6 +103,7 @@ function parseMap(input: unknown): Blueprint {
       role: String(p.role ?? ''),
       color: typeof p.color === 'number' ? p.color : i,
       ...(p.showNeeds ? { showNeeds: true } : {}),
+      ...(p.system === true ? { system: true } : {}),
     })),
     activities: raw.activities ?? {},
     scenes: raw.scenes ?? {},
@@ -183,6 +184,7 @@ function parseSheet(input: unknown): PersonaSheet {
     role: str(raw.role),
     color: typeof raw.color === 'number' ? raw.color : 0,
     photo: typeof raw.photo === 'string' && raw.photo.startsWith('data:image/') ? raw.photo : null,
+    ...(raw.system === true ? { system: true } : {}),
     fields: (Array.isArray(raw.fields) ? raw.fields : []).filter(isObject).map((f) => ({ id: id(f.id), label: str(f.label), value: str(f.value) })),
     quote: str(raw.quote),
     tags: (Array.isArray(raw.tags) ? raw.tags : []).filter((t): t is string => typeof t === 'string'),
@@ -369,7 +371,7 @@ function parsePersonaLinks(input: unknown): PersonaLinks {
   const list = (v: unknown) => (Array.isArray(v) ? v : []).filter(isObject);
   const seen = new Set<string>();
   const locals: LocalPersona[] = list(input.locals).flatMap((l) =>
-    typeof l.id === 'string' && l.id ? [{ id: l.id, name: str(l.name), role: str(l.role), color: typeof l.color === 'string' && /^#[0-9a-f]{6}$/i.test(l.color) ? l.color.toUpperCase() : '#2F55D4' }] : [],
+    typeof l.id === 'string' && l.id ? [{ id: l.id, name: str(l.name), role: str(l.role), color: typeof l.color === 'string' && /^#[0-9a-f]{6}$/i.test(l.color) ? l.color.toUpperCase() : '#2F55D4', ...(l.system === true ? { system: true } : {}) }] : [],
   );
   const localIds = new Set(locals.map((l) => l.id));
   const nodes: PersonaNode[] = list(input.nodes).flatMap((n) => {

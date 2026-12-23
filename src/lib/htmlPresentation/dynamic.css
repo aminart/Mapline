@@ -935,3 +935,11 @@ noscript p {
     animation: none !important;
   }
 }
+
+/* Software or a system: a rounded square rather than a circle, as in the app. */
+.portrait.is-system,
+.person-face.is-system,
+.face.is-system,
+#faces button.is-system {
+  border-radius: 28%;
+}

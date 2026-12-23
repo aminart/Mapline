@@ -20,6 +20,8 @@ export interface SitemapPersona {
   photo: string | null;
   /** Made on a persona links page: no sheet. */
   free: boolean;
+  /** Software or a system rather than a person: a rounded square. */
+  system: boolean;
 }
 
 export function sitemapPersonas(project: Project): SitemapPersona[] {
@@ -30,7 +32,7 @@ export function sitemapPersonas(project: Project): SitemapPersona[] {
     if (seen.has(p.ref.id)) continue;
     seen.add(p.ref.id);
     const accent = p.hex ? personaAccent(0, { bc: p.hex }) : personaAccent(p.color, p.style);
-    out.push({ id: p.ref.id, name: p.name, role: p.role, color: accent.accent, onColor: accent.onAccent, photo: p.photo, free: p.ref.kind === 'local' });
+    out.push({ id: p.ref.id, name: p.name, role: p.role, color: accent.accent, onColor: accent.onAccent, photo: p.photo, free: p.ref.kind === 'local', system: p.system });
   }
   return out;
 }

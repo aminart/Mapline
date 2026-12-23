@@ -2,9 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { parseColor, simplify, sliceShapes, type Shape } from './boardShapes';
+import { parseColor, radiusPx, simplify, sliceShapes, type Shape } from './boardShapes';
 
 describe('board shapes for slides', () => {
+  it('reads a corner radius in percent against the smaller side', () => {
+    expect(radiusPx('8px', 34, 34)).toBe(8);
+    // The rounded square of software stays a rounded square, not a circle.
+    expect(radiusPx('28%', 34, 34)).toBeCloseTo(9.52);
+    expect(radiusPx('50%', 40, 20)).toBe(10);
+  });
+
   it('reads CSS colours, clear ones as none', () => {
     expect(parseColor('rgb(47, 85, 212)')).toEqual({ hex: '2F55D4', alpha: 1 });
     expect(parseColor('rgba(0, 0, 0, 0.5)')).toEqual({ hex: '000000', alpha: 0.5 });

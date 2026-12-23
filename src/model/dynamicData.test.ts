@@ -109,6 +109,14 @@ describe('dynamicData', () => {
     expect(data().people.map((p) => p.name)).toEqual(['Léa', 'Paul', 'Inès Bakri', 'Mutuelle']);
   });
 
+  it('tells software and systems apart from people', () => {
+    const p = project();
+    const m = p.docs[0];
+    if (m.kind !== 'mission-map') throw new Error('map');
+    const sys = { ...p, docs: p.docs.map((d) => (d === m ? { ...m, map: { ...m.map, personas: m.map.personas.map((x) => (x.id === 'paul' ? { ...x, system: true } : x)) } } : d)) };
+    expect(data(sys).people.map((x) => x.system ?? false)).toEqual([false, true, false, false]);
+  });
+
   it('keeps what a map says: its cards, their links, needs, texts and pictures of the file', () => {
     const m = data().docs[0] as DynMap;
     expect(m.cards.map((c) => [c.text, c.person, c.step, c.slot, c.alt])).toEqual([

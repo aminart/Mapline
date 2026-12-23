@@ -4,10 +4,10 @@
 import { activeSheet, useStore, useT } from '../store';
 import { docLabel } from '../actions';
 import * as so from '../model/sheet';
-import { linkSheet, linkedPersona, mapNeeds, missionMapOf, personasWithoutSheet, setSheetSync, sheetIdentity } from '../model/project';
+import { linkSheet, linkedPersona, mapNeeds, missionMapOf, personasWithoutSheet, setSheetIdentity, setSheetSync, sheetIdentity } from '../model/project';
 import { BLOCK_ACCENTS, FILL_SWATCHES, PERSONA_PALETTE } from '../model/theme';
 import type { BlockView, PersonaSheet } from '../model/types';
-import { Swatches } from './ToolControls';
+import { SelectMenu, Swatches } from './ToolControls';
 import { DownloadIcon, MapIcon } from './Icons';
 import { cls } from './cls';
 import { translate } from '../i18n';
@@ -172,12 +172,20 @@ function IdentityControls({ sheet }: { sheet: PersonaSheet }) {
   const t = useT();
   const project = useStore((s) => s.project);
   const applySheet = useStore((s) => s.applySheet);
+  const applyProject = useStore((s) => s.applyProject);
+  const docId = useStore((s) => s.docId);
   const identity = sheetIdentity(project, sheet);
   const tint = identity.style?.bg ?? PERSONA_PALETTE[identity.color % PERSONA_PALETTE.length].tint;
   const custom = sheet.styles.identity;
   return (
     <div className="style-controls">
       <span className="badge">{t('kind.identity')}</span>
+      <SelectMenu
+        label={t('persona.nature')}
+        value={identity.system ? 'system' : 'person'}
+        options={(['person', 'system'] as const).map((k) => ({ key: k, label: t(`persona.nature.${k}`) }))}
+        onPick={(k) => applyProject((p) => setSheetIdentity(p, docId, { system: k === 'system' }))}
+      />
       <Swatches label={t('tool.fill')} list={[tint, ...FILL_SWATCHES.filter((c) => c !== tint)]} value={custom?.bg ?? tint} variant="fill" onPick={(bg, live) => applySheet((s) => so.setSheetStyle(s, 'identity', { bg }), live ? { coalesce: 'style:identity' } : undefined)} />
       {identity.synced ? (
         <span className="hint">{t('sheet.syncHint')}</span>

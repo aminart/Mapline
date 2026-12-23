@@ -271,10 +271,10 @@ function PersonaCounts({ full, shown }: { full: Sitemap; shown: Shown }) {
   );
 }
 
-/** A persona's round mark: its photo or initial, in its colour; ringed when it has no sheet. */
+/** A persona's mark: its photo or initial, in its colour; ringed when it has no sheet, square for software. */
 export function PersonaDot({ persona, className = 'sitemap-avatar' }: { persona: SitemapPersona; className?: string }) {
   return (
-    <span className={cls(className, persona.free && 'is-free')} style={{ background: persona.color, color: persona.onColor }}>
+    <span className={cls(className, persona.free && 'is-free', persona.system && 'avatar-system')} style={{ background: persona.color, color: persona.onColor }}>
       {persona.photo ? <img src={persona.photo} alt="" /> : (persona.name || '?').charAt(0).toUpperCase()}
     </span>
   );

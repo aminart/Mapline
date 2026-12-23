@@ -157,3 +157,10 @@ select:focus-visible,
 :root[data-input='pointer'] :is(.file-label, .swatch-custom, .sheet-photo-btn, .format-option) {
   outline: none;
 }
+
+/* Software or a system rather than a person: its mark is a rounded square, a
+   person's stays round. Wins over each avatar's own radius. */
+.avatar-system,
+.avatar-system > img {
+  border-radius: 28% !important;
+}
