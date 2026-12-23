@@ -9,8 +9,8 @@ import type { Flow, FlowNode, FlowShotFormat, Id, SceneFit } from './types';
 import { uid } from './ops';
 
 export const FLOW_SHOT_FORMATS: FlowShotFormat[] = ['16:9', '4:3', '1:1', '3:4', '9:16'];
-/** Format of a flow's captures until one is chosen or detected: most mock-ups are phone screens. */
-export const FLOW_SHOT_FORMAT: FlowShotFormat = '3:4';
+/** Format of a flow's captures until one is chosen or detected: desktop screens, as most mock-ups reviewed. */
+export const FLOW_SHOT_FORMAT: FlowShotFormat = '16:9';
 
 /** Width over height of a capture format. */
 export function shotRatio(format: FlowShotFormat): number {

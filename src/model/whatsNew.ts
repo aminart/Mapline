@@ -26,6 +26,36 @@ export interface ReleaseNotes {
  */
 export const RELEASE_NOTES: ReleaseNotes[] = [
   {
+    version: '1.15.0',
+    summary: {
+      fr: 'Une présentation HTML dynamique qui suit un persona, des choix en losange et plusieurs personas par flow.',
+      en: 'A dynamic HTML presentation that follows a persona, diamond choices and several personas per flow.',
+    },
+    items: [
+      {
+        title: { fr: 'Présentation HTML dynamique', en: 'Dynamic HTML presentation' },
+        text: {
+          fr: 'Exporter › Présentation HTML › Dynamique : on choisit le persona à suivre, et la présentation avance d’étape en étape à travers la map, les flows (avec leurs captures), l’arborescence et les fiches. Un seul fichier, sans connexion.',
+          en: 'Export › HTML presentation › Dynamic: pick the persona to follow, and the presentation moves step by step through the map, the flows (with their captures), the sitemap and the sheets. One file, no connection needed.',
+        },
+      },
+      {
+        title: { fr: 'Flow', en: 'Flows' },
+        text: {
+          fr: 'Les choix sont des losanges, chaque branche porte sa réponse, et un flow peut être pour plusieurs personas. Les captures sont en 16:9 par défaut.',
+          en: 'Choices are diamonds, each branch carries its answer, and a flow can be for several personas. Captures are 16:9 by default.',
+        },
+      },
+      {
+        title: { fr: 'Fiches', en: 'Sheets' },
+        text: {
+          fr: '« Reprendre de la map » ajoute les besoins et frustrations du persona, et une fiche indépendante peut être reliée à un persona après coup.',
+          en: '“Bring from the map” adds the persona’s needs and frustrations, and a standalone sheet can be linked to a persona afterwards.',
+        },
+      },
+    ],
+  },
+  {
     version: '1.14.0',
     summary: {
       fr: 'Glissez vos maquettes (des frames Figma, par exemple) dans un Flow pour le relire écran par écran.',

@@ -119,6 +119,15 @@ describe('capture settings', () => {
     expect(fs.setShotsShown(back.flow, true).hideShots).toBeUndefined();
   });
 
+  it('starts new flows in 16:9, and keeps 3:4 for captures made when it was the default', () => {
+    const project = createFlowProject('user', 'fr');
+    const doc = project.docs[0] as FlowDoc;
+    expect(fs.flowShotFormat(doc.flow)).toBe('16:9');
+    const card = doc.flow.nodes.find((n) => n.kind === 'activity')!;
+    const back = parse(serialize({ ...project, docs: [{ ...doc, flow: fs.setNodeShot(doc.flow, card.id, PNG) }] })).docs[0] as FlowDoc;
+    expect(fs.flowShotFormat(back.flow)).toBe('3:4');
+  });
+
   it('reads no picture a page could fetch', () => {
     const project = createFlowProject('user', 'fr');
     const doc = project.docs[0] as FlowDoc;

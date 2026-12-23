@@ -298,7 +298,12 @@ function parseFlow(input: unknown): Flow {
     ...flowPersonasOf(input),
     ...(typeof input.brief === 'string' && input.brief ? { brief: input.brief } : {}),
     ...(typeof input.briefTitle === 'string' ? { briefTitle: input.briefTitle } : {}),
-    ...(FLOW_SHOT_FORMATS.includes(input.shotFormat as FlowShotFormat) ? { shotFormat: input.shotFormat as FlowShotFormat } : {}),
+    ...(FLOW_SHOT_FORMATS.includes(input.shotFormat as FlowShotFormat)
+      ? { shotFormat: input.shotFormat as FlowShotFormat }
+      : // Captures from 1.14, when unset meant 3:4, keep their shape.
+        nodes.some((n) => n.img)
+        ? { shotFormat: '3:4' as const }
+        : {}),
     ...(input.hideShots === true ? { hideShots: true } : {}),
   };
 }
