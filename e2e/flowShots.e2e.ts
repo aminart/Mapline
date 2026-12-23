@@ -1,6 +1,7 @@
 // Mapline Copyright (C) 2026 Albane Minart
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { arrowsOverCards } from './helpers';
 
@@ -159,4 +160,25 @@ test('a picture dropped on a card goes on that card; several go to the import di
   await expect(page.locator('.shot-import .shot-note')).toHaveText(['Aucune carte de ce nom : une carte sera créée', 'Même nom que la carte']);
   await page.locator('.shot-import').getByRole('button', { name: 'Annuler' }).click();
   await expect(page.locator('.shot-import')).toBeHidden();
+});
+
+test('the PDF of a flow gives each capture a page of its own, unless unticked', async ({ page }) => {
+  await bookingFlow(page);
+  await importScreens(page, [await wireframe(page, '01 Choisir un creneau.png', 'Créneaux', '#0e7c86'), await wireframe(page, '02 Se connecter.png', 'Connexion', '#2f55d4')]);
+  await page.locator('.shot-import').getByRole('button', { name: 'Importer (2)' }).click();
+  await expect(page.locator(`${CARDS} .flow-shot`)).toHaveCount(2);
+
+  const exportPdf = async (shotPages: boolean) => {
+    await page.keyboard.press('ControlOrMeta+e');
+    await page.locator('input[name=export-format][value=pdf]').check({ force: true });
+    const box = page.getByRole('checkbox', { name: 'Une page par capture, en grand (2)' });
+    await box.setChecked(shotPages, { force: true });
+    const download = page.waitForEvent('download');
+    await page.locator('dialog[open] .btn-primary').click();
+    const pdf = (await readFile(await (await download).path())).toString('latin1');
+    return pdf.match(/\/MediaBox \[[^\]]*\]/g) ?? [];
+  };
+  // The flow, then « Choisir un créneau » and « Se connecter », in reading order.
+  expect(await exportPdf(true)).toHaveLength(3);
+  expect(await exportPdf(false)).toHaveLength(1);
 });

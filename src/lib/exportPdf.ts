@@ -158,6 +158,77 @@ export interface PdfLabels {
   phase: (n: number) => string;
   overview: string;
   notes: string;
+  /** Header of a capture page: « Écran 2 / 7 ». */
+  shot?: (n: number, total: number) => string;
+}
+
+/** A flow card's capture, given a page of its own after the flow. */
+export interface PdfShot {
+  /** Data URL. */
+  src: string;
+  /** The card's first line. */
+  name: string;
+  /** The rest of the card's text. */
+  text: string;
+}
+
+/** Where a picture of w × h goes, whole and centred, in a box. */
+export function fitIn(w: number, h: number, box: { x: number; y: number; w: number; h: number }) {
+  const k = Math.min(box.w / w, box.h / h);
+  return { x: box.x + (box.w - w * k) / 2, y: box.y + (box.h - h * k) / 2, w: w * k, h: h * k };
+}
+
+/** A picture as JPEG on white, with its size: jsPDF reads neither WebP nor a see-through PNG well. */
+async function flatPicture(src: string): Promise<{ data: string; w: number; h: number } | null> {
+  const img = new Image();
+  img.src = src;
+  try {
+    await img.decode();
+  } catch {
+    return null;
+  }
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const ctx = c.getContext('2d');
+  if (!ctx || !c.width || !c.height) return null;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(img, 0, 0);
+  return { data: c.toDataURL('image/jpeg', 0.92), w: c.width, h: c.height };
+}
+
+/** One landscape A4 page per capture, as large as the page allows, the card's text above it. */
+async function addShots(pdf: Pdf, title: string, shots: PdfShot[], labels: PdfLabels) {
+  const paper = PAPER.a4;
+  for (let i = 0; i < shots.length; i++) {
+    const shot = shots[i];
+    const pic = await flatPicture(shot.src);
+    if (!pic) continue;
+    pdf.addPage([paper.w, paper.h], 'landscape');
+    drawHeader(pdf, paper, title, labels.shot?.(i + 1, shots.length) ?? `${i + 1} / ${shots.length}`, '');
+    let y = MARGIN + 34;
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(14);
+    pdf.setTextColor(25, 27, 32);
+    const name: string[] = pdf.splitTextToSize(shot.name, paper.w - 2 * MARGIN).slice(0, 2);
+    pdf.text(name, MARGIN, y);
+    y += name.length * 17;
+    if (shot.text) {
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(10);
+      pdf.setTextColor(91, 98, 112);
+      const lines: string[] = pdf.splitTextToSize(shot.text, paper.w - 2 * MARGIN).slice(0, 3);
+      pdf.text(lines, MARGIN, y);
+      y += lines.length * 13;
+    }
+    const box = { x: MARGIN, y: y + 4, w: paper.w - 2 * MARGIN, h: paper.h - MARGIN - 6 - (y + 4) };
+    const at = fitIn(pic.w, pic.h, box);
+    pdf.setDrawColor(218, 221, 227);
+    pdf.setLineWidth(0.75);
+    pdf.rect(at.x, at.y, at.w, at.h);
+    pdf.addImage(pic.data, 'JPEG', at.x, at.y, at.w, at.h, undefined, 'FAST');
+  }
 }
 
 /**
@@ -191,8 +262,10 @@ export async function pdfDocument(args: {
   overview: boolean;
   notes: NoteEntry[];
   labels: PdfLabels;
+  /** A flow's captures, a page each after the flow (fit mode). */
+  shots?: PdfShot[];
 }): Promise<Blob> {
-  const { canvas, layout, title, mode, overview, notes, labels } = args;
+  const { canvas, layout, title, mode, overview, notes, labels, shots = [] } = args;
   const { jsPDF } = await import('jspdf');
 
   if (mode === 'single') {
@@ -222,6 +295,10 @@ export async function pdfDocument(args: {
     const w = layout.width * k;
     const h = layout.height * k;
     pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', MARGIN + (availW - w) / 2, MARGIN + HEADER, w, h, undefined, 'FAST');
+    if (shots.length) {
+      await addShots(pdf, title, shots, labels);
+      numberPages(pdf, labels);
+    }
     return pdf.output('blob');
   }
 

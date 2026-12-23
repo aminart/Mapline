@@ -143,7 +143,7 @@ describe('dynamicData', () => {
     expect(f.people).toEqual([0, 1]);
     expect(f.cards.map((c) => c.people)).toEqual([[], [0, 1], [1]]);
     expect(f.source).toEqual({ doc: 0, title: 'Réserver' });
-    expect(f.ratio).toBeCloseTo(0.75);
+    expect(f.ratio).toBeCloseTo(16 / 9);
     expect((data(project(), ['f']).docs[0] as DynFlow).source).toEqual({ doc: null, title: 'Réserver' });
   });
 
