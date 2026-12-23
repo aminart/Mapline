@@ -260,6 +260,26 @@ noscript p {
 .pill.is-main {
   outline-color: #fff;
 }
+.card.is-picked,
+.pill.is-picked {
+  outline-color: #8f9bff;
+}
+.choice.is-picked .choice-shape {
+  box-shadow:
+    0 0 0 4px var(--bg),
+    0 0 0 8px #8f9bff;
+}
+.node.shot {
+  pointer-events: auto;
+  cursor: zoom-in;
+}
+.tag.is-answer {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.tag.is-answer:hover {
+  filter: brightness(1.25);
+}
 .scene-shot {
   width: 320px;
   margin: 0;

@@ -26,6 +26,29 @@ export interface ReleaseNotes {
  */
 export const RELEASE_NOTES: ReleaseNotes[] = [
   {
+    version: '1.15.1',
+    summary: {
+      fr: 'Présentation HTML dynamique : on zoome sur les écrans, et on choisit les réponses d’un flow avec ↑ ↓.',
+      en: 'Dynamic HTML presentation: zoom in on the screens, and pick a flow’s answers with ↑ ↓.',
+    },
+    items: [
+      {
+        title: { fr: 'Zoom sur les écrans', en: 'Zoom in on screens' },
+        text: {
+          fr: 'Molette, pincement ou + / − à chaque étape, 0 pour recadrer. Un clic sur une capture l’affiche en plein écran.',
+          en: 'Wheel, pinch or + / − at every step, 0 to frame it again. Click a capture to see it full screen.',
+        },
+      },
+      {
+        title: { fr: 'Choix d’un flow', en: 'Choices in a flow' },
+        text: {
+          fr: '↑ ↓ passent d’une réponse à l’autre et → la suit. Les étiquettes Oui / Non se cliquent aussi, comme les cartes.',
+          en: '↑ ↓ move from one answer to another and → follows it. The Yes / No labels can be clicked too, like the cards.',
+        },
+      },
+    ],
+  },
+  {
     version: '1.15.0',
     summary: {
       fr: 'Une présentation HTML dynamique qui suit un persona, des choix en losange et plusieurs personas par flow.',
