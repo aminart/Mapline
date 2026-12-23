@@ -5,6 +5,7 @@ const MAX_SIDE = 1600;
 /** Below this, a picture that needs no downscaling is kept as it is. */
 const SMALL_FILE = 150_000;
 const JPEG_QUALITY = 0.85;
+const LIGHT_QUALITY = 0.82;
 
 /**
  * Reads an image file as a data URL, downscaling large pictures so project
@@ -40,6 +41,42 @@ export async function readImage(file: File): Promise<string | null> {
   const opaque = file.type === 'image/jpeg' || !hasTransparency(ctx, canvas.width, canvas.height);
   const encoded = opaque ? canvas.toDataURL('image/jpeg', JPEG_QUALITY) : canvas.toDataURL('image/png');
   return scale === 1 && encoded.length >= original.length ? original : encoded;
+}
+
+const lighter = new Map<string, Promise<string>>();
+
+/**
+ * The same picture, no larger than `maxSide`, as light as the browser can write
+ * it (WebP, else JPEG): for a file that travels by mail. The project keeps its
+ * own. Drawings (SVG) and animations (GIF) are left as they are.
+ */
+export function lightImage(src: string, maxSide: number): Promise<string> {
+  const key = `${maxSide}:${src}`;
+  let done = lighter.get(key);
+  if (!done) lighter.set(key, (done = lightened(src, maxSide).catch(() => src)));
+  return done;
+}
+
+/** Lets go of the pictures made lighter, once the export is over. */
+export const forgetLightImages = () => lighter.clear();
+
+async function lightened(src: string, maxSide: number): Promise<string> {
+  if (/^data:image\/(svg|gif)/i.test(src)) return src;
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return src;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  // An engine that can't write WebP answers with a PNG.
+  const webp = canvas.toDataURL('image/webp', LIGHT_QUALITY);
+  const out = webp.startsWith('data:image/webp') ? webp : hasTransparency(ctx, canvas.width, canvas.height) ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', LIGHT_QUALITY);
+  return out.length < src.length ? out : src;
 }
 
 /** Whether any pixel of the canvas is not fully opaque. */

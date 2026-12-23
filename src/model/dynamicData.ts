@@ -8,15 +8,15 @@
  * position in `people`, documents by theirs in `docs`.
  */
 
-import { cellCardKeys, activityKey, needsKey, normalizePhases } from './ops';
-import { onDark } from './color';
+import { cellCardKeys, activityKey, needsKey, normalizePhases, sceneView } from './ops';
+import { hueShifted, onDark } from './color';
 import { flowPersonas, resolveSource } from './links';
 import { flowShotFormat } from './flowShots';
 import { linkedPersona, projectPersonas, sheetIdentity } from './project';
 import { liveNodes } from './personaLinks';
 import { sitemapPersonas } from './sitemapPersonas';
 import { personaAccent } from './theme';
-import type { Blueprint, Flow, FlowNodeKind, Id, PersonaLinks, PersonaSheet, Project, ProjectDoc, RelationDir, Screen, ScreenStatus, Sitemap } from './types';
+import type { Blueprint, Flow, FlowNodeKind, Id, PersonaLinks, PersonaSheet, Project, ProjectDoc, RelationDir, Scene, SceneView, Screen, ScreenStatus, Sitemap } from './types';
 
 /** Behind everything in the page: colours are lightened to read on it. */
 export const DYNAMIC_BG = '#0A0C16';
@@ -27,6 +27,15 @@ export interface DynPerson {
   initials: string;
   color: string;
   photo?: string;
+}
+
+export interface DynScene {
+  img?: string;
+  text: string;
+  /** How the picture is framed; centred when unset. */
+  view?: SceneView;
+  /** Shown whole rather than filling its frame. */
+  whole?: true;
 }
 
 export interface DynMapCard {
@@ -47,7 +56,7 @@ export interface DynMap {
   objective: string;
   /** First and last step of each phase. */
   phases: { title: string; from: number; to: number; flows: number[] }[];
-  steps: { title: string; slots: number; flows: number[]; scene?: { img: string; text: string } }[];
+  steps: { title: string; slots: number; flows: number[]; scene?: DynScene }[];
   /** The rows, top to bottom. */
   people: number[];
   cards: DynMapCard[];
@@ -157,6 +166,21 @@ const lines = (text: string | undefined) =>
 /** Only pictures held in the file: the page may fetch nothing. */
 const picture = (src: string | null | undefined) => (src?.startsWith('data:image/') ? src : undefined);
 
+/** A step's picture and its caption, when it has either. */
+function sceneOf(scene: Scene): DynScene | undefined {
+  const img = picture(scene.img);
+  const text = scene.text.trim();
+  if (!img && !text) return undefined;
+  return { text, ...(img ? { img, ...(scene.view ? { view: sceneView(scene) } : {}), ...(scene.fit === 'contain' ? { whole: true as const } : {}) } : {}) };
+}
+
+/** Two personas of the same colour can't be told apart by their ribbons: the later one moves along the colour wheel. */
+export function toldApart(color: string, taken: string[]): string {
+  let out = color;
+  for (let turn = 1; turn < 9 && taken.includes(out); turn++) out = lightened(hueShifted(color, turn * 40));
+  return out;
+}
+
 /** The project as the dynamic presentation shows it: the documents `docIds`, named by `label`. */
 export function dynamicData(project: Project, docIds: Id[], opts: { title: string; label: (doc: ProjectDoc) => string; unnamed: string; storyboard?: boolean; info?: boolean; infoTitle?: string }): DynProject {
   const docs = project.docs.filter((d) => docIds.includes(d.id));
@@ -168,7 +192,7 @@ export function dynamicData(project: Project, docIds: Id[], opts: { title: strin
     const name = p.name.trim() || opts.unnamed;
     const photo = picture(p.photo);
     personAt.set(id, people.length);
-    people.push({ name, role: p.role.trim(), initials: initials(name), color: lightened(p.color), ...(photo ? { photo } : {}) });
+    people.push({ name, role: p.role.trim(), initials: initials(name), color: toldApart(lightened(p.color), people.map((q) => q.color)), ...(photo ? { photo } : {}) });
   };
   for (const p of sitemapPersonas(project)) addPerson(p.id, p);
   const indexes = (ids: Id[] | undefined) => (ids ?? []).flatMap((id) => personAt.get(id) ?? []);
@@ -212,8 +236,8 @@ export function dynamicData(project: Project, docIds: Id[], opts: { title: strin
       phases,
       steps: map.steps.map((step) => {
         const scene = map.scenes[step.id];
-        const img = opts.storyboard !== false && map.storyboard ? picture(scene?.img) : undefined;
-        return { title: step.title.trim(), slots: step.slots.length, flows: flowsOf(doc.id, 'step', step.id), ...(img ? { scene: { img, text: scene.text.trim() } } : {}) };
+        const told = opts.storyboard !== false && map.storyboard && scene ? sceneOf(scene) : undefined;
+        return { title: step.title.trim(), slots: step.slots.length, flows: flowsOf(doc.id, 'step', step.id), ...(told ? { scene: told } : {}) };
       }),
       people: map.personas.map((p) => personAt.get(p.id)!),
       cards,

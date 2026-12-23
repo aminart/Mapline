@@ -99,6 +99,15 @@
 .dialog-narrow {
   width: min(560px, calc(100vw - 32px));
 }
+.field-group input.export-over {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+}
 .field-group {
   border: 0;
   margin: 0;

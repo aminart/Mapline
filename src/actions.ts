@@ -29,6 +29,7 @@ import { flowsDetailing } from './model/links';
 import { boundsOf, captureForHtml, captureSitemapForHtml, dynamicHtml, presentationHtml, type HtmlDoc } from './lib/exportHtml';
 import { DYNAMIC_KEYS } from './i18n';
 import { dynamicData } from './model/dynamicData';
+import { forgetLightImages, lightImage } from './lib/image';
 
 function report(err: unknown) {
   if (err instanceof ProjectFileError) window.alert(t(err.reason === 'newer' ? 'file.newer' : 'file.invalid'));
@@ -309,6 +310,8 @@ export interface ExportOptions extends RenderOptions {
   htmlDocs?: Id[];
   /** HTML: the app's presentation, or the one that follows a persona. */
   htmlStyle?: 'classic' | 'dynamic';
+  /** Dynamic HTML: what the presentation is, over its title ("Research findings"). */
+  htmlOver?: string;
 }
 
 /** Renders the board for an image export, without selection ring or focus. */
@@ -376,7 +379,7 @@ async function exportNow(opts: ExportOptions): Promise<boolean> {
       return true;
     }
     if (opts.format === 'html') {
-      const html = opts.htmlStyle === 'dynamic' ? renderDynamicHtml(opts) : await renderPresentationHtml(opts);
+      const html = opts.htmlStyle === 'dynamic' ? await renderDynamicHtml(opts).finally(forgetLightImages) : await renderPresentationHtml(opts);
       await saveExport(new Blob([html], { type: 'text/html;charset=utf-8' }), projectTitle, 'html', t('file.html'));
       return true;
     }
@@ -708,21 +711,33 @@ async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
   });
 }
 
-/** The presentation that follows a persona: made of the documents' contents, no board is pictured. */
-function renderDynamicHtml(opts: ExportOptions): string {
+/** The longest side of the pictures a dynamic presentation holds: captures are looked at full screen, photos stay small. */
+const LIGHT = { shot: 1600, scene: 1200, photo: 320 };
+
+/** The presentation that follows personas: made of the documents' contents, no board is pictured. */
+export async function renderDynamicHtml(opts: Pick<ExportOptions, 'htmlDocs' | 'htmlOver' | 'storyboard' | 'info'>): Promise<string> {
   const { project, lang } = useStore.getState();
   const docIds = project.docs.map((d) => d.id).filter((id) => !opts.htmlDocs || opts.htmlDocs.includes(id));
   if (!docIds.length) throw new Error(t('export.html.none'));
   const data = dynamicData(project, docIds, {
     title: project.title || t('app.untitled'),
-    label: (doc) => docLabel(project, doc.id),
+    // The page says by itself what each one is: only names, unless there is none.
+    label: (doc) => ('name' in doc && doc.name?.trim()) || docLabel(project, doc.id),
     unnamed: t('doc.unnamed'),
     storyboard: opts.storyboard,
     info: opts.info,
     infoTitle: t('info.title'),
   });
+  const light = async <K extends string>(on: Partial<Record<K, string>>, key: K, side: number) => {
+    const src = on[key];
+    if (src) on[key] = await lightImage(src, side);
+  };
+  await Promise.all([
+    ...data.people.map((p) => light(p, 'photo', LIGHT.photo)),
+    ...data.docs.flatMap((d) => (d.kind === 'flow' ? d.cards.map((c) => light(c, 'img', LIGHT.shot)) : d.kind === 'map' ? d.steps.map((s) => s.scene && light(s.scene, 'img', LIGHT.scene)) : [])),
+  ]);
   const strings = Object.fromEntries(DYNAMIC_KEYS.map((key) => [key.slice('dyn.'.length), t(key)]));
-  return dynamicHtml(data, lang, { ...strings, noscript: t('present.noscript') });
+  return dynamicHtml({ ...data, over: opts.htmlOver?.trim() ?? '' }, lang, { ...strings, noscript: t('present.noscript') });
 }
 
 /** Copies the board as a PNG; must be called from the click handler itself. */

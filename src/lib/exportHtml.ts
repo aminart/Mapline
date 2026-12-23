@@ -3,8 +3,15 @@
 
 import playerJs from './htmlPresentation/player.js?raw';
 import playerCss from './htmlPresentation/player.css?raw';
-import dynamicJs from './htmlPresentation/dynamic.js?raw';
 import dynamicCss from './htmlPresentation/dynamic.css?raw';
+import coreJs from './htmlPresentation/voyage/core.js?raw';
+import mapJs from './htmlPresentation/voyage/map.js?raw';
+import controlsJs from './htmlPresentation/voyage/controls.js?raw';
+import flowJs from './htmlPresentation/voyage/flow.js?raw';
+import sheetJs from './htmlPresentation/voyage/sheet.js?raw';
+import sitemapJs from './htmlPresentation/voyage/sitemap.js?raw';
+import searchJs from './htmlPresentation/voyage/search.js?raw';
+import homeJs from './htmlPresentation/voyage/home.js?raw';
 import roboto400 from '@fontsource/roboto/files/roboto-latin-400-normal.woff2?inline';
 import roboto500 from '@fontsource/roboto/files/roboto-latin-500-normal.woff2?inline';
 import roboto700 from '@fontsource/roboto/files/roboto-latin-700-normal.woff2?inline';
@@ -113,7 +120,7 @@ const CSP = "default-src 'none'; img-src data: blob:; font-src data:; style-src 
 const ICON = (d: string) => `<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
 /** A page of its own: its fonts, its styles, its data and the script that shows them. */
-function pageHtml(page: { lang: string; title: string; noscript: string; css: string; body: string; data: unknown; js: string }): string {
+function pageHtml(page: { lang: string; title: string; noscript: string; css: string; body: string; data: unknown; js: string; module?: boolean }): string {
   return `<!doctype html>
 <html lang="${escapeHtml(page.lang)}">
 <head>
@@ -131,7 +138,7 @@ ${page.css}
 <noscript><p style="padding:32px">${escapeHtml(page.noscript)}</p></noscript>
 ${page.body}
 <script type="application/json" id="mapline-data">${scriptJson(page.data)}</script>
-<script>
+<script${page.module ? ' type="module"' : ''}>
 ${page.js}
 </script>
 </body>
@@ -155,37 +162,110 @@ export function presentationHtml(p: HtmlPresentation): string {
   return pageHtml({ lang: p.lang, title: s.title, noscript: s.noscript, css: playerCss, body, data: p, js: playerJs });
 }
 
-/** The page's own texts, by their name in dynamic.js. */
+/** The page's own texts, by their name in the scripts of voyage/. */
 export type DynamicStrings = Record<string, string>;
 
-/** The "dynamic" presentation: a persona to follow, a camera going from step to step. */
-export function dynamicHtml(project: DynProject, lang: string, strings: DynamicStrings): string {
+/** One script in several files: they share the page's module, in this order. */
+const JOURNEY_JS = [coreJs, mapJs, controlsJs, flowJs, sheetJs, sitemapJs, searchJs, homeJs].join('\n');
+
+/** Filled icons, on a 24-pixel grid. */
+const SHAPE = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const SHAPES = {
+  home: SHAPE('M12 2.5 1.8 11.4l2 2.3L5 12.6V21h5.5v-5.5h3V21H19v-8.4l1.2 1.1 2-2.3z'),
+  prev: SHAPE('M16 3l3 2-9 7 9 7-3 2L5 12z'),
+  full: SHAPE('M3 3h7v2.6H5.6V10H3zM14 3h7v7h-2.600V5.600H14zM3 14h2.600v4.400H10V21H3zM18.4 14H21v7h-7v-2.600h4.400z'),
+  swap: SHAPE('M8 3v11h3l-4.5 6L2 14h3V3zM16 21V10h-3l4.5-6L22 10h-3v11z'),
+  search: SHAPE('M10 2a8 8 0 1 0 4.9 14.3l5.4 5.4 1.9-1.9-5.4-5.4A8 8 0 0 0 10 2zm0 2.7a5.3 5.3 0 1 1 0 10.6 5.3 5.3 0 0 1 0-10.6z'),
+  close: SHAPE('M5.3 3.4 12 10.1l6.7-6.7 1.9 1.9-6.7 6.7 6.7 6.7-1.9 1.9-6.7-6.7-6.7 6.7-1.9-1.9 6.7-6.7-6.7-6.700z'),
+  map: SHAPE('M2 5h20v3H2zM2 10.5h13v3H2zM8 16h14v3H8z'),
+  tree: SHAPE('M9 2h6v6h-1.7v2.7H20V16h2v6h-6v-6h2v-3.3H6V16h2v6H2v-6h2v-5.3h6.7V8H9z'),
+  drag: SHAPE('M7 6 1 12l6 6v-4.5h10V18l6-6-6-6v4.5H7z'),
+  face: SHAPE('M12 5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21a8 6.5 0 0 1 16 0z'),
+};
+
+/** The "dynamic" presentation, a journey: pick who to travel with, go from step to step, open the other tabs on the way. */
+export function dynamicHtml(project: DynProject & { over?: string }, lang: string, strings: DynamicStrings): string {
   const s = (key: string) => escapeHtml(strings[key] ?? '');
-  const button = (id: string, label: string, d: string) => `<button type="button" class="btn btn-icon" id="${id}" aria-label="${label}" title="${label}">${ICON(d)}</button>`;
-  const body = `<div id="stage" aria-hidden="true"><div id="world"></div></div>
-<section id="intro">
-<p class="project">${escapeHtml(project.title)}</p>
-<h1 id="ask"></h1>
-<p id="sum"></p>
-<div id="who"></div>
-<div id="also"></div>
-</section>
-<header id="top">
-${button('home', s('home'), 'M2.5 7.5 8 2.8l5.5 4.7M4 6.5v6.7h8V6.5')}
-<nav id="tabs" aria-label="${s('tabs')}"></nav>
-<div id="faces" role="group" aria-label="${s('faces')}"></div>
-${button('full', s('fullscreen'), 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10')}
-</header>
-<footer id="bar">
-<div id="track"></div>
-<div id="cap" aria-live="polite"></div>
-<div id="nav">
-<button type="button" class="btn btn-icon" id="play"></button>
-${button('prev', s('prev'), 'M10 3.5 5.5 8l4.5 4.5')}
-<button type="button" class="btn btn-main" id="next"></button>
+  const named = (key: string, title = key) => `aria-label="${s(key)}" title="${s(title)}"`;
+  const button = (id: string, cls: string, attrs: string, inside = '') => `<button type="button" id="${id}" class="${cls}" ${attrs}>${inside}</button>`;
+  const full = `<button type="button" class="full" ${named('fullscreen')} hidden>${SHAPES.full}</button>`;
+  const body = `<div id="stage" aria-hidden="true"><canvas id="cv"></canvas><div id="ink" class="ink"></div></div>
+<div id="index" aria-hidden="true"></div>
+<div id="tip" aria-hidden="true" hidden></div>
+<div id="say" class="sr" aria-live="polite"></div>
+<div id="top" hidden>
+${button('home', '', named('home'), SHAPES.home)}
+<div id="faces" role="group" aria-label="${s('faces')}">${button('tous', '', '', s('everyone'))}</div>
+${button('all', 'pill', '')}
+${full}
 </div>
-</footer>`;
-  return pageHtml({ lang, title: project.title, noscript: strings.noscript ?? '', css: dynamicCss, body, data: { ...project, lang, strings }, js: dynamicJs });
+<div id="ctl" hidden>
+${button('prev', 'pill', named('prev'), SHAPES.prev)}
+${button('play', 'pill', '')}
+${button('next', 'pill', '')}
+${button('visit', 'pill', 'hidden')}
+${button('wants', 'pill', `title="${s('needsKey')}"`, `<i></i>${s('needs')}`)}
+</div>
+<div id="sum" role="group" aria-label="${s('spotlight')}" hidden>
+${button('cs', 'pill', '', '<span></span>')}
+${button('cp', 'pill', '', '<i></i><span></span>')}
+${button('cn', 'pill', '', '<i></i><span></span>')}
+</div>
+<div id="spots"></div>
+<div id="doors" class="off"></div>
+<section id="flow" class="layer" aria-label="${s('flow')}">
+<h2 id="flowt"></h2>
+<div id="mini" role="group" aria-label="${s('miniMap')}"></div>
+<div id="ghost" aria-hidden="true" inert></div>
+<div id="track"></div>
+<div class="foot">
+${button('fp', 'pill', named('prevScreen'), SHAPES.prev)}
+${button('fn', 'pill dark', '', s('next'))}
+${button('fo', 'pill', `title="${s('arrowKeys')}" hidden`, `${SHAPES.swap}<span></span>`)}
+${button('fm', 'pill dark', 'hidden')}
+${button('fb', 'pill dark', '')}
+${button('fs', 'pill', '')}
+</div>
+</section>
+<section id="who" class="layer" aria-label="${s('persona')}"></section>
+<section id="site" class="layer" aria-label="${s('sitemap')}">
+<div class="cap"><h2 id="sitet"></h2><p id="sites"></p></div>
+<div id="tstage" aria-hidden="true"><canvas id="treecv"></canvas><div id="ink2" class="ink"></div></div>
+<p id="thint"></p>
+<div id="tlinks"></div>
+${button('tup', 'pill dark', '')}
+</section>
+<main id="start">
+${full}
+${button('loupe', '', named('search', 'searchKey'), SHAPES.search)}
+<p id="over"></p>
+<h1 id="ask"></h1>
+<p id="gist"></p>
+<div id="maps" role="group" hidden></div>
+<div id="crew"></div>
+<div id="ways">${button('go', 'pill', '')}<p id="note"></p></div>
+<p id="others" hidden></p>
+<div id="gates">
+${button('map', 'gate', '', `${SHAPES.map}<span><b>${s('wholeMap')}</b><small></small></span>`)}
+<div id="flowsHome" class="gate"><h2></h2><div id="flist"></div></div>
+</div>
+<div id="tips">
+<p class="lead">${s('tipsLead')}</p>
+<p class="keys"><kbd>←</kbd><kbd>→</kbd>${s('tipKeys')}</p>
+<p class="touch"><kbd>${SHAPES.drag}</kbd>${s('tipDrag')}</p>
+<p id="tipface"><kbd class="round">${SHAPES.face}</kbd><span class="keys">${s('tipFace')}</span><span class="touch">${s('tipFaceTouch')}</span></p>
+<p class="keys tip-phase"><kbd>1</kbd>${s('tipTo')}<kbd class="last"></kbd>${s('tipPhase')}</p>
+<p class="touch tip-phase"><kbd class="last"></kbd>${s('tipPhaseTouch')}</p>
+</div>
+</main>
+<dialog id="find" aria-label="${s('search')}">
+<div class="bar">${SHAPES.search}<input id="q" type="search" placeholder="${s('searchHint')}" aria-label="${s('searchIn')}" autocomplete="off" spellcheck="false">${button('shutq', '', named('close'), SHAPES.close)}</div>
+<p id="hits" aria-live="polite"></p>
+<div id="res"></div>
+</dialog>
+<dialog id="big">${button('bigx', '', named('close'), SHAPES.close)}<img id="bigimg" alt="" draggable="false"></dialog>
+<template id="treeicon">${SHAPES.tree}</template>`;
+  return pageHtml({ lang, title: project.title, noscript: strings.noscript ?? '', css: dynamicCss, body, data: { ...project, lang, strings }, js: JOURNEY_JS, module: true });
 }
 
 /* ---------- Capture, from the document shown in the app ---------- */

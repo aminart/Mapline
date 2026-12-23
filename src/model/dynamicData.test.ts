@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { contrast } from './color';
-import { DYNAMIC_BG, dynamicData, initials, lightened, type DynFlow, type DynLinks, type DynMap, type DynSheet, type DynSite } from './dynamicData';
+import { DYNAMIC_BG, dynamicData, initials, lightened, toldApart, type DynFlow, type DynLinks, type DynMap, type DynSheet, type DynSite } from './dynamicData';
 import { createSheet, sheetDoc } from './templates';
 import { PERSONA_PALETTE } from './theme';
 import type { Blueprint, Flow, Project } from './types';
@@ -128,6 +128,27 @@ describe('dynamicData', () => {
     // Never a picture from elsewhere.
     expect(m.steps[1].scene).toBeUndefined();
     expect(m.rows).toEqual([{ title: 'Outils', cells: { 1: 'Badge' } }]);
+  });
+
+  it('keeps how a step is pictured, and a caption without a picture', () => {
+    const p = project();
+    const m = p.docs[0];
+    if (m.kind !== 'mission-map') throw new Error();
+    m.map = { ...m.map, scenes: { s1: { img: PNG, text: '', fit: 'contain', view: { x: 10, y: 20, zoom: 2 } }, s2: { img: null, text: ' Seule ' } } };
+    const steps = (data(p).docs[0] as DynMap).steps;
+    expect(steps[0].scene).toEqual({ img: PNG, text: '', whole: true, view: { x: 10, y: 20, zoom: 2 } });
+    expect(steps[1].scene).toEqual({ text: 'Seule' });
+  });
+
+  it('tells personas of the same colour apart', () => {
+    const color = lightened(PERSONA_PALETTE[0].color);
+    expect(toldApart(color, [])).toBe(color);
+    const other = toldApart(color, [color]);
+    expect(other).not.toBe(color);
+    expect(contrast(other, DYNAMIC_BG)).toBeGreaterThanOrEqual(7);
+    expect([color, other]).not.toContain(toldApart(color, [color, other]));
+    // A grey too.
+    expect(toldApart('#A0A0A0', ['#A0A0A0'])).not.toBe('#A0A0A0');
   });
 
   it('leaves out the storyboard and the text rows when asked', () => {
