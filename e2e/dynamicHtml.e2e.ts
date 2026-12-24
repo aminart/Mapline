@@ -160,6 +160,18 @@ test('shows and counts every pain and need of a step, not only the first', async
     await expect(page.locator('#say')).toContainText(text);
     await expect(page.locator('#ink')).toContainText(text, { timeout: 16_000 });
   }
+  // A bubble says what it is; pains and needs are shown or hidden apart.
+  const ink = page.locator('#ink');
+  await expect(ink).toContainText('Irritant');
+  await page.keyboard.press('b');
+  await expect(ink).toContainText('Besoin un', { timeout: 20_000 });
+  await page.keyboard.press('i');
+  await expect(ink).not.toContainText('Irritant');
+  await expect(page.locator('#say')).not.toContainText('Trop long');
+  await expect(ink).toContainText('Besoin un');
+  await expect(page).toHaveURL(/besoins=oui&irritants=non/);
+  await page.reload();
+  await expect(page.locator('#aches')).toHaveAttribute('aria-pressed', 'false');
   expect(wrong).toEqual([]);
 });
 
@@ -197,6 +209,11 @@ test('leaves nothing of the project out: objective, briefs, tags, rows, arrow wo
   await expect(ink).toContainText('Contenu 8', { timeout: 10_000 });
   await page.locator('#all').click();
   await expect(ink).toContainText('Ligne 8');
+
+  // The rows can be put away, and the address remembers it.
+  await page.getByRole('button', { name: 'Lignes', exact: true }).click();
+  await expect(ink).not.toContainText('Ligne 8');
+  await expect(page).toHaveURL(/lignes=non/);
 
   await page.locator('#spots').getByRole('button', { name: 'Fiche de Paul Garnier' }).press('Enter');
   const sheet = page.locator('#who');

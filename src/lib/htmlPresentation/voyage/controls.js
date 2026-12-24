@@ -37,10 +37,10 @@ function told() {
     if (says[step][p]) parts.push(msg('colon', { name: P[p].name }) + says[step][p]);
     if (marks[step][p].length) parts.push(msg('taggedAs', { names: list(marks[step][p]) }));
     const name = says[step][p] ? '' : msg('colon', { name: P[p].name });
-    for (const text of pains(step, p)) parts.push(name + msg('painIs', { text }));
+    if (aches) for (const text of pains(step, p)) parts.push(name + msg('painIs', { text }));
     if (wants) for (const text of needs(step, p)) parts.push(name + msg('needIs', { text }));
   }
-  for (const q of rows) if (q.cells[step]) parts.push(msg('colon', { name: q.title }) + q.cells[step]);
+  if (lined) for (const q of rows) if (q.cells[step]) parts.push(msg('colon', { name: q.title }) + q.cells[step]);
   return parts.filter(Boolean).join('. ');
 }
 function refresh() {
@@ -78,7 +78,7 @@ function refresh() {
       : told();
   if (!whole) only = null;
   tally();
-  $('wants').setAttribute('aria-pressed', String(wants));
+  for (const [id, on] of [['aches', aches], ['wants', wants], ['lined', lined]]) $(id).setAttribute('aria-pressed', String(on));
   $('home').hidden = !started;
 }
 function go(s) {
@@ -132,12 +132,24 @@ function begin(all) {
   vis.fill(1);
   refresh();
 }
-$('wants').onclick = () => {
-  wants = !wants;
-  only = null;
-  since = Math.min(since, now - 0.7);
-  refresh();
+/* What to show over the map: each its button, side by side or in a small panel when room is short. */
+const flip = (id, turn) => {
+  $(id).onclick = () => {
+    turn();
+    only = null;
+    since = Math.min(since, now - 0.7);
+    refresh();
+  };
 };
+flip('aches', () => (aches = !aches));
+flip('wants', () => (wants = !wants));
+flip('lined', () => (lined = !lined));
+const panel = (open) => {
+  $('shows').classList.toggle('open', open);
+  $('show').setAttribute('aria-expanded', String(open));
+};
+$('show').onclick = () => panel(!$('shows').classList.contains('open'));
+addEventListener('pointerdown', (e) => e.target.closest?.('#shows, #show') || panel(false), { capture: true });
 /** Back to the choice of personas; the current one stays ticked. */
 function home() {
   if (layer) leave();
@@ -184,7 +196,7 @@ function keep() {
   if (first && beat === 0 && !kept) return;
   kept = first
     ? null
-    : `avec=${crew.length === ROWS.length ? 'tous' : crew.map((p) => whoIds[p]).join(',')}&etape=${stepIds[step]}${whole ? '&vue=entiere' : ''}${wants ? '&besoins=oui' : ''}`;
+    : `avec=${crew.length === ROWS.length ? 'tous' : crew.map((p) => whoIds[p]).join(',')}&etape=${stepIds[step]}${whole ? '&vue=entiere' : ''}${chosen().map((v) => `&${v}`).join('')}`;
   try {
     if (kept) localStorage.setItem(shelf, kept);
     else localStorage.removeItem(shelf);
@@ -192,6 +204,8 @@ function keep() {
     /* same */
   }
 }
+/** What was turned on or off, for the address. */
+const chosen = () => [wants && 'besoins=oui', !aches && 'irritants=non', !lined && 'lignes=non'].filter(Boolean);
 const asked = (text) => new Map(text.split('&').map((v) => v.split('=')));
 function resume() {
   recalling = true;
@@ -211,6 +225,8 @@ function restore(q) {
   order(crew);
   if (!crew.length) everyone();
   wants = q.get('besoins') === 'oui';
+  aches = q.get('irritants') !== 'non';
+  lined = q.get('lignes') !== 'non';
   const s = stepIds.indexOf(q.get('etape')),
     way = path();
   started = true;
@@ -235,7 +251,7 @@ function remember() {
   if (started) {
     q.push(`avec=${crew.length === ROWS.length ? 'tous' : crew.map((p) => whoIds[p]).join(',')}`, `etape=${stepIds[step]}`);
     if (whole) q.push('vue=entiere');
-    if (wants) q.push('besoins=oui');
+    q.push(...chosen());
   }
   if (layer?.id === 'flow') {
     const k = Object.keys(FLOWS).find((v) => FLOWS[v] === F);
@@ -325,12 +341,17 @@ $('all').onclick = () => {
   since = now;
   refresh();
 };
+const TOGGLES = { i: 'aches', b: 'wants', l: 'lined' };
 addEventListener('keydown', (e) => {
   if (layer) return layerKey(e);
   if (!started || (e.target.closest?.('button') && (e.key === ' ' || e.key === 'Enter'))) return;
   if (e.key === 'ArrowRight') next();
   else if (e.key === 'ArrowLeft') prev();
   else if (e.key === 'Escape') {
+    if ($('shows').classList.contains('open')) {
+      panel(false);
+      return $('show').focus();
+    }
     whole = true;
     refresh();
   } else if (+e.key && M.phases[e.key - 1]) {
@@ -338,7 +359,7 @@ addEventListener('keydown', (e) => {
       s = path().find((k) => k >= f.from && k <= f.to);
     if (s == null) return;
     go(s);
-  } else if (e.key.toLowerCase() === 'b' && !e.ctrlKey && !e.metaKey) $('wants').click();
+  } else if (!e.ctrlKey && !e.metaKey && !e.altKey && TOGGLES[e.key.toLowerCase()]) $(TOGGLES[e.key.toLowerCase()]).click();
   else if (e.key === 'Home') return home();
   else return;
   playing = false;

@@ -131,12 +131,20 @@ function enterFlow(s, x, y) {
 }
 const pains = (s, p) => M.needs[p]?.[s]?.pains ?? [],
   needs = (s, p) => M.needs[p]?.[s]?.needs ?? [];
+/* What the viewer chose to see over the map: the pains, the needs, the free rows. */
+let aches = true,
+  wants = false,
+  lined = true,
+  acheK = 1,
+  linedK = 1;
+/** The pains to show: also those the counter brings out while they are hidden. */
+const sore = () => aches || (only === 'pain' && whole);
 /** Whether a persona has something at a step: an activity, or only a pain or a need. */
 const there = (s, p) => !!says[s][p] || pains(s, p).length > 0 || needs(s, p).length > 0;
 /** How tense a step is for a persona, read from their pains only: about 1 when something hurts, negative when all goes well. */
 const strain = (s, p) => {
   const n = pains(s, p).length;
-  return n ? Math.min(1.25, 0.9 + n * 0.12) : says[s][p] ? -0.55 : 0;
+  return acheK * (n ? Math.min(1.25, 0.9 + n * 0.12) : says[s][p] ? -0.55 : 0);
 };
 /* What the counters bring out: nothing, the pains or the needs. */
 let only = null,
@@ -200,8 +208,7 @@ let vis = [],
   row = P.map(() => 0),
   pic = [],
   tone = [];
-let wants = false,
-  pages = 1,
+let pages = 1,
   spots = [],
   pos = 0,
   away = 0,
@@ -248,13 +255,13 @@ function layout() {
     free = bottom - top - headH,
     // The words of a path's own arrow hang under its ribbon: the rows leave them room.
     hang = 14 * (1 - o) * STEPS.reduce((k, _, s) => k + (hands.some((l) => l.self && l.on && l.a.step === s) ? vis[s] * clamp(1 - Math.abs(idx[s] - pos)) : 0), 0),
-    toolsH = lerp(hang + told * (narrow ? 26 : 30), Math.min(rows.length * (narrow ? 26 : flat ? 32 : 38), free * (narrow ? 0.3 : 0.4)), o),
+    toolsH = lerp(hang + told * linedK * (narrow ? 26 : 30), Math.min(rows.length * (narrow ? 26 : flat ? 32 : 38), free * (narrow ? 0.3 : 0.4)) * linedK, o),
     space = free - toolsH,
     wide = narrow ? 0.66 : 0.82,
     strip = (space * (1 - wide) - 14) * (narrow ? 0.52 : 0.62) >= 38 || total < 4,
     rowMax = narrow ? 104 : 128,
     rowsH = bare
-      ? Math.min(total * (narrow ? 132 : 170), space - lerp(wants ? 122 : 100, narrow ? 112 : 66, o))
+      ? Math.min(total * (narrow ? 132 : 170), space - lerp(wants || aches ? 122 : 100, narrow ? 112 : 66, o))
       : Math.min(total * rowMax, space * lerp(0.42, lerp(0.58, strip ? wide : (space - (narrow || flat ? 16 : 40)) / space, o), clamp((total - 1.5) / 5.5))),
     room = space - rowsH - 14;
   const picH = bare ? 0 : narrow ? Math.min(room, (W - 44) * 0.84) : room,
@@ -319,6 +326,8 @@ function draw(dt) {
   DT = dt;
   if (only) lastOnly = only;
   dim = soft(dim, only && whole ? 1 : 0, dt, 9);
+  acheK = soft(acheK, sore() ? 1 : 0, dt, 6);
+  linedK = soft(linedK, lined ? 1 : 0, dt, 6);
   away = soft(away, whole ? 1 : 0, dt, 3.6);
   let k = 0;
   const at =
@@ -667,20 +676,20 @@ function draw(dt) {
     phases(css(ink));
   }
   // The free rows of a step may take turns too.
-  const rounds = started && o < 0.3 ? grid(step).turns : 1;
+  const rounds = started && lined && o < 0.3 ? grid(step).turns : 1;
   pages = 1;
   // What hurts: the persona says it, beside the picture when there is room.
   const age = now - since;
   if (o < 0.3 && shot) {
     const beside = !bare && shot.full - shot.w > 270;
-    let by = bare ? geo.picBottom + 14 + geo.rowsH + geo.toolsH + 76 + (wants ? 18 : 0) : beside ? shot.y + shot.h - 6 : shot.y + shot.h - 14;
+    let by = bare ? geo.picBottom + 14 + geo.rowsH + geo.toolsH + 94 : beside ? shot.y + shot.h - 6 : shot.y + shot.h - 14;
     const said = [
-        ...crew.flatMap((p) => pains(step, p).map((text) => [p, text, true])),
+        ...(aches ? crew.flatMap((p) => pains(step, p).map((text) => [p, text, true])) : []),
         ...(wants ? crew.flatMap((p) => needs(step, p).map((text) => [p, text, false])) : []),
       ],
       turn = turnOf();
     // One bubble at a time on a phone, two or three elsewhere; the next ones take turns.
-    const fits = Math.floor((shot.h + 26) / (wants ? 83 : 72)),
+    const fits = Math.floor((shot.h + 26) / 83),
       per = narrow || bare || (wants && !beside) ? 1 : clamp(fits, 1, beside || wants ? 3 : 2);
     pages = Math.ceil(said.length / per);
     const page = pages > 1 ? Math.floor(turn) % pages : 0;
@@ -690,18 +699,15 @@ function draw(dt) {
       .forEach(([p, text, hurts], i) => {
         const t = still ? 1 : pages > 1 && turn >= 1 ? ease((turn % 1) * 9 - i * 0.6) : ease((age - 0.75 - i * 0.4) / 0.35);
         if (t <= 0) return;
-        const px = narrow ? 17 : wants ? 19 : 22;
+        const px = narrow ? 17 : 19,
+          title = msg(hurts ? 'pain' : 'need');
         font(px, 700);
         const max = beside ? shot.full - shot.w - 110 : Math.min((bare ? shot.full : shot.w) - 110, bare ? 520 : 360),
-          ls = wrap(hurts ? msg('quoted', { text }) : text, max),
-          tag = hurts ? 0 : 19;
+          ls = wrap(text, max);
         let bw = Math.max(...ls.map((l) => g.measureText(l).width));
-        if (tag) {
-          font(15, 500);
-          bw = Math.max(bw, g.measureText(msg('need')).width);
-        }
-        bw += 82;
-        const bh = Math.max(56, ls.length * px * 1.2 + 24 + tag),
+        font(15, 700);
+        bw = Math.max(bw, g.measureText(title).width) + 82;
+        const bh = Math.max(56, ls.length * px * 1.2 + 43),
           bx = beside ? shot.x + shot.w + 18 : shot.x + 14;
         by -= bh;
         g.save();
@@ -709,17 +715,16 @@ function draw(dt) {
         g.translate(bx, by + (1 - t) * 14);
         g.beginPath();
         g.roundRect(0, 0, bw, bh, 26);
-        g.fillStyle = hurts ? '#fff' : '#c4ecd9';
+        g.fillStyle = hurts ? '#ffdcd8' : '#c4ecd9';
         g.fill();
         disc(p, 32, bh / 2, 42);
         g.textAlign = 'left';
+        g.fillStyle = hurts ? '#a30d25' : '#0a5a46';
+        font(15, 700);
+        put(title, 62, 21);
         g.fillStyle = '#14172a';
-        if (tag) {
-          font(15, 500);
-          put(msg('need'), 62, 21);
-        }
         font(px, 700);
-        ls.forEach((l, j) => put(l, 62, bh / 2 + tag / 2 + (j - (ls.length - 1) / 2) * px * 1.2));
+        ls.forEach((l, j) => put(l, 62, bh / 2 + 9.5 + (j - (ls.length - 1) / 2) * px * 1.2));
         g.restore();
         by -= 8;
       });
@@ -952,10 +957,10 @@ function handovers() {
 function alerts() {
   const { cols, o, ry } = geo;
   let talk = null;
-  const say1 = (kind, text) => (kind ? msg('needIs', { text: lower(text) }) : msg('quoted', { text }));
+  const say1 = (kind, text) => msg(kind ? 'needIs' : 'painIs', { text });
   crew.forEach((p) =>
     STEPS.forEach((_, s) => {
-      const texts = [only === 'need' && o > 0.5 ? [] : pains(s, p), (only ? (only === 'need' && o > 0.5) || (wants && o < 0.5) : wants) ? needs(s, p) : []];
+      const texts = [(only === 'need' && o > 0.5) || !sore() ? [] : pains(s, p), (only ? (only === 'need' && o > 0.5) || (wants && o < 0.5) : wants) ? needs(s, p) : []];
       if (!texts.some((all) => all.length) || vis[s] < 0.5) return;
       const c = cols[s],
         R = ry[p],
@@ -1050,7 +1055,7 @@ function alerts() {
 const turnOf = () => Math.max(0, now - since - 0.75) / 3.2;
 function tools(color) {
   const { cols, o, ry, toolsH } = geo;
-  if (!rows.length) return;
+  if (!rows.length || linedK < 0.02) return;
   const y0 = geo.picBottom + 14 + geo.rowsH,
     h = toolsH / rows.length;
   g.textAlign = 'left';
@@ -1063,7 +1068,7 @@ function tools(color) {
       px = narrow ? 14 : 17,
       lh = narrow ? 26 : 30,
       cw = (c.w - (narrow ? 16 : 32)) / across;
-    g.globalAlpha = vis[s] * clamp(c.f * 3 - 2) * clamp(1 - o * 2);
+    g.globalAlpha = linedK * vis[s] * clamp(c.f * 3 - 2) * clamp(1 - o * 2);
     g.fillStyle = color;
     font(px, 500);
     const mark = turns > 1 ? msg('pageOf', { n: page + 1, total: turns }) : '',
@@ -1100,7 +1105,7 @@ function tools(color) {
       if (!text || c.x > W || c.x + c.w < 0) return;
       if (o > 0.1) {
         const w = Math.max(0.5, c.w - 4);
-        g.globalAlpha = vis[s] * o;
+        g.globalAlpha = linedK * vis[s] * o;
         g.fillStyle = '#fff';
         g.beginPath();
         const gap = h < 26 ? 1 : 3;
@@ -1141,7 +1146,7 @@ function tools(color) {
       }
     });
     if (o > 0.5 && first != null) {
-      g.globalAlpha = o;
+      g.globalAlpha = o * linedK;
       g.fillStyle = color;
       let px = Math.min(narrow ? 12 : 14, h - 2);
       font(px, 700);

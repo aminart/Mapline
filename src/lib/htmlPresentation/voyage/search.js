@@ -183,7 +183,15 @@ function shelve() {
         const { needs = [], pains = [] } = m.M.needs[p]?.[s] ?? {},
           name = P[p].name;
         if (m.says[s][p]) add([msg('colon', { name }) + m.says[s][p], ...m.marks[s][p]].join(' · '), () => visit(k, s, p), { ...at, who: p });
-        for (const text of pains) add(msg('painIs', { text }), () => visit(k, s, p), { ...at, who: p });
+        for (const text of pains)
+          add(
+            msg('painIs', { text }),
+            () => {
+              aches = true;
+              visit(k, s, p);
+            },
+            { ...at, who: p },
+          );
         for (const text of needs)
           add(
             msg('needIs', { text }),
@@ -194,7 +202,16 @@ function shelve() {
             { ...at, who: p },
           );
       }
-      for (const v of m.rows) if (v.cells[s]) add(msg('colon', { name: v.title }) + v.cells[s], () => visit(k, s), at);
+      for (const v of m.rows)
+        if (v.cells[s])
+          add(
+            msg('colon', { name: v.title }) + v.cells[s],
+            () => {
+              lined = true;
+              visit(k, s);
+            },
+            at,
+          );
       for (const l of m.hands)
         if (l.a.step === s && l.label)
           add(

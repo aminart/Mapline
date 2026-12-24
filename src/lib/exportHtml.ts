@@ -204,7 +204,12 @@ ${button('prev', 'pill', named('prev'), SHAPES.prev)}
 ${button('play', 'pill', '')}
 ${button('next', 'pill', '')}
 ${button('visit', 'pill', 'hidden')}
+${button('show', 'pill', 'aria-expanded="false" aria-controls="shows"', s('show'))}
+<div id="shows" role="group" aria-label="${s('show')}">
+${button('aches', 'pill', `title="${s('painsKey')}"`, `<i></i>${s('pains')}`)}
 ${button('wants', 'pill', `title="${s('needsKey')}"`, `<i></i>${s('needs')}`)}
+${button('lined', 'pill', `title="${s('rowsKey')}"`, `<i></i>${s('rows')}`)}
+</div>
 </div>
 <div id="sum" role="group" aria-label="${s('spotlight')}" hidden>
 ${button('cs', 'pill', '', '<span></span>')}

@@ -382,7 +382,11 @@ function welcome() {
   $('others').hidden = !others.length;
   $('others').replaceChildren(msg('others'), ...others.slice(0, 6).map((p) => h('button', { type: 'button', onclick: (e) => openWho(p, ...mid(e.target)) }, P[p].name)));
   $('start').classList.toggle('plain', !N);
-  $('wants').hidden = !Object.values(M.needs).some((of) => Object.values(of).some((v) => v.needs.length));
+  const some = (kind) => Object.values(M.needs).some((of) => Object.values(of).some((v) => v[kind].length));
+  $('aches').hidden = !some('pains');
+  $('wants').hidden = !some('needs');
+  $('lined').hidden = !rows.length;
+  $('show').hidden = $('aches').hidden && $('wants').hidden && $('lined').hidden;
   $('tipface').hidden = !ROWS.length;
   $('ways').hidden = $('map').hidden = $('tips').hidden = !N;
   $('map').querySelector('small').textContent = count(narrow ? 'allSteps' : 'allStepsLong', N);
