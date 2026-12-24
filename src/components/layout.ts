@@ -5,6 +5,8 @@
 export const PERSONA_COL = 220;
 export const ACTIVITY_COL = 184;
 export const END_COL = 120;
+/** A step folded while following a persona. */
+export const FOLD_COL = 34;
 /** Between columns. */
 export const GAP = 12;
 /** Between persona rows: leaves room for arrows. */

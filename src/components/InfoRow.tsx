@@ -8,6 +8,7 @@ import type { Step, TextRow as Row } from '../model/types';
 import { useBox } from './useBox';
 import { useFitText } from './useFitText';
 import { FitText } from './FitText';
+import { FoldedCell, useFollow } from './MapFollow';
 import { PlusIcon } from './Icons';
 import { cls } from './cls';
 
@@ -45,6 +46,7 @@ export function TextRows() {
 /** A free text row: text under each step, like the storyboard without images. */
 function TextRow({ row }: { row: Row }) {
   const t = useT();
+  const follow = useFollow();
   const steps = useMap((m) => m.steps);
   const apply = useStore((s) => s.apply);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -82,9 +84,7 @@ function TextRow({ row }: { row: Row }) {
           {t('info.remove')}
         </button>
       </div>
-      {steps.map((s) => (
-        <TextCell key={s.id} rowId={row.id} step={s} text={row.cells[s.id] ?? ''} />
-      ))}
+      {steps.map((s) => (follow?.folded.has(s.id) ? <FoldedCell key={s.id} stepId={s.id} /> : <TextCell key={s.id} rowId={row.id} step={s} text={row.cells[s.id] ?? ''} />))}
       <div />
     </div>
   );

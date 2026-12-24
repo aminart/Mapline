@@ -18,6 +18,7 @@ import { PersonaLinksToolbar } from './components/PersonaLinksToolbar';
 import { SheetPreview } from './components/SheetPreview';
 import { DocBar } from './components/DocBar';
 import { StateBar } from './components/StateBar';
+import { FollowBar } from './components/MapFollow';
 import { BaseFlow } from './components/FlowCompare';
 import { useFlowSplit } from './components/useDiff';
 import { ChevronDown, ChevronRight, FitIcon } from './components/Icons';
@@ -264,6 +265,7 @@ export function App() {
       {activeId && !presenting && <DocBar />}
       {activeId && !presenting && (kind === 'persona' ? <SheetToolbar /> : kind === 'flow' ? <FlowToolbar /> : kind === 'sitemap' ? <SitemapToolbar /> : kind === 'persona-links' ? <PersonaLinksToolbar /> : <FormatToolbar />)}
       {activeId && !presenting && (kind === 'mission-map' || kind === 'flow') && <StateBar />}
+      {activeId && !presenting && kind === 'mission-map' && <FollowBar />}
       <div className="workspace">
         {split ? (
           <SplitView />

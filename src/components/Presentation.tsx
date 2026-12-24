@@ -7,6 +7,7 @@ import { branchIds, findScreen } from '../model/sitemap';
 import { sitemapPersonas, sitemapPlan } from '../model/sitemapPersonas';
 import { flowColumns, flowStepName } from '../model/flow';
 import { normalizePhases, phaseIndexOf } from '../model/ops';
+import { mapPersonas, mapPlan, type MapPart } from '../model/mapPersonas';
 import { findDoc } from '../model/project';
 import type { Project } from '../model/types';
 import { docLabel } from '../actions';
@@ -89,12 +90,12 @@ export function stopPresentation() {
 }
 
 /**
- * The last position in a document: a map's last step, a flow's last column,
+ * The last position in a document: a map's last step (the last persona's, persona by persona), a flow's last column,
  * a sitemap's last branch (or its global screens); -1 (the whole page) for a sheet.
  */
 function lastStep(project: Project, docId: string): number {
   const doc = findDoc(project, docId);
-  if (doc?.kind === 'mission-map') return doc.map.steps.length - 1;
+  if (doc?.kind === 'mission-map') return mapPlan(doc.map, { ...useStore.getState(), docId }).length - 1;
   if (doc?.kind === 'flow') return flowColumns(doc.flow).length - 1;
   if (doc?.kind === 'sitemap') {
     const { folded, sitemapAs } = useStore.getState();
@@ -214,6 +215,12 @@ function boxOf(els: Element[]): DOMRect | null {
   return new DOMRect(left, top, right - left, bottom - top);
 }
 
+/** The stop of the map shown while presenting; null on its overview, or on another document. */
+function mapPart(s: ReturnType<typeof useStore.getState>): MapPart | null {
+  if (s.presentStep === null || s.presentStep < 0 || findDoc(s.project, s.docId)?.kind !== 'mission-map') return null;
+  return mapPlan(activeMap(s), s)[s.presentStep] ?? null;
+}
+
 /** Bottom bar and board focus while presenting. */
 export function PresentationBar() {
   const t = useT();
@@ -260,9 +267,18 @@ export function PresentationBar() {
       });
       return;
     }
+    const part = mapPart(useStore.getState());
+    if (part?.kind === 'overview') {
+      // A persona's own map, whole.
+      requestAnimationFrame(() => {
+        setZoom(fitZoom());
+        boardRef.current?.closest('.canvas')?.scrollTo({ left: 0, top: 0 });
+      });
+      return;
+    }
     // The whole height of the map, so that no persona row hides under the bar on a small screen.
     setZoom(heightZoom());
-    const id = doc.steps[step]?.id;
+    const id = part?.step;
     requestAnimationFrame(() => {
       boardRef.current
         ?.querySelector(`.step[data-step="${CSS.escape(id ?? '')}"]`)
@@ -274,11 +290,15 @@ export function PresentationBar() {
 
   if (step === null) return null;
   const isMap = findDoc(project, docId)?.kind === 'mission-map';
+  const part = isMap ? mapPart(useStore.getState()) : null;
   const total = isMap ? doc.steps.length : 0;
-  const current = isMap && step >= 0 ? doc.steps[step] : null;
+  const stepAt = part?.kind === 'step' ? doc.steps.findIndex((s) => s.id === part.step) : -1;
+  const current = stepAt >= 0 ? doc.steps[stepAt] : null;
   const phases = normalizePhases(doc.phases, total);
-  const phase = current ? phases[phaseIndexOf(phases, step)]?.title : '';
-  const phaseId = current ? phases[phaseIndexOf(phases, step)]?.id : undefined;
+  const phase = current ? phases[phaseIndexOf(phases, stepAt)]?.title : '';
+  const phaseId = current ? phases[phaseIndexOf(phases, stepAt)]?.id : undefined;
+  const persona = part?.as ? mapPersonas(project, doc).find((p) => p.id === part.as) : undefined;
+  const personaName = persona?.name || t('doc.unnamed');
   // The flows detailing the step shown, then its phase: one click opens them.
   const detail = current ? [...flowsDetailing(project, docId, 'step', current.id), ...(phaseId ? flowsDetailing(project, docId, 'phase', phaseId) : [])] : [];
   const at = project.docs.findIndex((d) => d.id === docId);
@@ -305,10 +325,16 @@ export function PresentationBar() {
           <>
             <span className="present-kicker">
               {project.docs.length > 1 ? `${label} · ` : ''}
-              {t('present.step', { n: step + 1, total })}
+              {persona ? `${personaName} · ` : ''}
+              {t('present.step', { n: stepAt + 1, total })}
               {phase ? ` · ${phase}` : ''}
             </span>
-            <span className="present-name">{current.title || t('board.step', { n: step + 1 })}</span>
+            <span className="present-name">{current.title || t('board.step', { n: stepAt + 1 })}</span>
+          </>
+        ) : part?.kind === 'overview' ? (
+          <>
+            <span className="present-kicker">{`${where} · ${t('present.overview')}`}</span>
+            <span className="present-name">{t('map.as.present', { name: personaName })}</span>
           </>
         ) : (
           <>
@@ -382,7 +408,10 @@ function SitemapPartTitle({ label, several, step }: { label: string; several: bo
 /** CSS that dims every step but the presented one, and hides the arrows that don't touch it. */
 export function PresentationFocus() {
   const step = useStore((s) => s.presentStep);
-  const id = useStore((s) => (s.presentStep !== null && s.presentStep >= 0 ? activeMap(s).steps[s.presentStep]?.id : null));
+  const id = useStore((s) => {
+    const part = mapPart(s);
+    return part?.kind === 'step' ? part.step : null;
+  });
   if (step === null || !id) return null;
   const stepId = CSS.escape(id);
   const dim = `.board.presenting [data-step]:not([data-step="${stepId}"])`;

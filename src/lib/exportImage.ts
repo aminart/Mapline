@@ -53,7 +53,8 @@ export interface BoardLayout {
   /** Bottom of the last part that is exported (below it: buttons and margin only). */
   contentBottom: number;
   objective: string;
-  phases: { left: number; right: number; top: number; height: number; title: string; color: string; size: number }[];
+  /** Phases with a step shown; `n` is their place among all of them, for their default name. */
+  phases: { n?: number; left: number; right: number; top: number; height: number; title: string; color: string; size: number }[];
 }
 
 /** Styles a frozen text copies from its field, so it reads the same. */
@@ -186,13 +187,16 @@ export function measureLayout(board: HTMLElement): BoardLayout {
     return { left: x, right: x + el.offsetWidth };
   });
   const objective = board.querySelector<HTMLElement>('.objective');
-  const phases = Array.from(board.querySelectorAll<HTMLElement>('.phase')).map((el) => {
+  const phases = Array.from(board.querySelectorAll<HTMLElement>('.phase')).flatMap((el, n) => {
+    // Folded while following a persona: no page of its own.
+    if (el.classList.contains('is-folded')) return [];
     const at = layoutOffset(el);
     const input = el.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
     // While texts are frozen the field is see-through: its copy carries the colour shown.
     const shown = input?.parentElement?.querySelector<HTMLElement>(':scope > .export-text') ?? input;
     const style = shown ? getComputedStyle(shown) : null;
     return {
+      n,
       left: at.x - origin.x,
       right: at.x - origin.x + el.offsetWidth,
       top: at.y - origin.y,

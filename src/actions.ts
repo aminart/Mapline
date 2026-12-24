@@ -20,6 +20,7 @@ import { addDoc, duplicateMap, findDoc, missionMapOf, removeDoc, sheetIdentity, 
 import { addNodes, nearestPaletteColor, projectPersonaInfos, replaceRef } from './model/personaLinks';
 import type { Id, MissionMapDoc, Project, Sitemap } from './model/types';
 import { withLinksKept } from './model/links';
+import { followed, followedMap, mapPersonas, mapPresentPersonas, mapSteps } from './model/mapPersonas';
 import { uid } from './model/ops';
 import { makeTarget } from './model/states';
 import { collectNotes, normalizePhases, phaseIndexOf } from './model/ops';
@@ -333,21 +334,21 @@ async function renderForExport(opts: RenderOptions): Promise<{ canvas: HTMLCanva
 /** Exports the active project; returns false if it failed. */
 export function exportBoard(opts: ExportOptions): Promise<boolean> {
   return withBusy(t('export.working'), async () => {
-    // A sitemap seen as a persona exports only what that persona reaches.
-    useStore.setState({ sitemapExporting: true });
+    // A sitemap or a map seen as a persona exports only what that persona sees.
+    useStore.setState({ exporting: true });
     try {
       return await exportNow(opts);
     } finally {
-      useStore.setState({ sitemapExporting: false });
+      useStore.setState({ exporting: false });
     }
   });
 }
 
-/** The persona a sitemap is exported as, after the document's name: « Arborescence - Léa ». */
+/** The persona a sitemap or a map is exported as, after its name: « Arborescence - Léa ». */
 function seenAsName(): string {
-  const { project, sitemapAs, docId } = useStore.getState();
-  if (findDoc(project, docId)?.kind !== 'sitemap') return '';
-  const as = knownAs(project, sitemapAs);
+  const { project, sitemapAs, mapAs, docId } = useStore.getState();
+  const doc = findDoc(project, docId);
+  const as = doc?.kind === 'sitemap' ? knownAs(project, sitemapAs) : doc?.kind === 'mission-map' ? followed(doc.map, mapAs) : null;
   const p = as ? sitemapPersonas(project).find((x) => x.id === as) : undefined;
   return p ? ` - ${p.name || t('doc.unnamed')}` : '';
 }
@@ -367,10 +368,12 @@ async function exportNow(opts: ExportOptions): Promise<boolean> {
   const state = useStore.getState();
   const doc = activeMap(state);
   const { lang } = state;
+  // The persona followed on the map, if any.
+  const mapAs = followed(doc, state.mapAs);
   // Sheets and flows export as one picture, named after the project and the document.
   const single = findDoc(state.project, state.docId)?.kind !== 'mission-map';
   const projectTitle = state.project.title || t('app.untitled');
-  const title = single ? `${projectTitle} - ${docLabel(state.project, state.docId)}${seenAsName()}` : projectTitle;
+  const title = single ? `${projectTitle} - ${docLabel(state.project, state.docId)}${seenAsName()}` : opts.format === 'csv' ? projectTitle : `${projectTitle}${seenAsName()}`;
   try {
     if (opts.format === 'csv') {
       const labels = { objective: t('board.objective'), phases: t('board.phases'), steps: t('export.csvSteps'), storyboard: t('sb.title'), note: t('note.title'), or: t('board.or'), info: t('info.title'), needs: t('needs.needs'), pains: t('needs.pains') };
@@ -404,7 +407,7 @@ async function exportNow(opts: ExportOptions): Promise<boolean> {
         title,
         mode: single ? 'fit' : opts.pdfLayout,
         overview: opts.overview,
-        notes: opts.notes && !single ? collectNotes(doc) : [],
+        notes: opts.notes && !single ? collectNotes(mapAs ? followedMap(doc, mapAs, state.mapAsRelays) : doc) : [],
         shots: opts.shotPages === false ? [] : pdfShots(state),
         labels: {
           page: (n, total) => t('pdf.page', { n, total }),
@@ -565,8 +568,9 @@ async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
   const picked = project.docs.filter((d) => !opts.htmlDocs || opts.htmlDocs.includes(d.id));
   if (!picked.length) throw new Error(t('export.html.none'));
   const several = picked.length > 1;
-  // A sitemap presented persona by persona makes a page of the HTML more per persona: where each document starts.
-  const pagesOf = (d: (typeof picked)[number]) => (d.kind === 'sitemap' ? 1 + presentPersonas(project, d.sitemap).length : 1);
+  // A sitemap or a map presented persona by persona makes a page of the HTML more per persona: where each document starts.
+  const pagesOf = (d: (typeof picked)[number]) =>
+    1 + (d.kind === 'sitemap' ? presentPersonas(project, d.sitemap).length : d.kind === 'mission-map' ? mapPresentPersonas(d.map, d.id, useStore.getState()).length : 0);
   const firstPage = (d: (typeof picked)[number]) => picked.slice(0, picked.indexOf(d)).reduce((n, x) => n + pagesOf(x), 0);
   const docs: HtmlDoc[] = [];
   const render = { ...opts, transparent: false, flat: false };
@@ -581,51 +585,79 @@ async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
       const prefix = several ? `${label} · ` : '';
       const board = boardRef.current;
       if (!board) throw new Error(t('file.exportFailed'));
-      if (doc.kind === 'mission-map' || doc.kind === 'flow') {
+      if (doc.kind === 'mission-map') {
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        const c = await captureForHtml(board, render, doc.kind === 'flow' ? 'flow' : 'map');
-        const base: HtmlDoc = { kind: doc.kind === 'flow' ? 'flow' : 'map', width: c.width, height: c.height, image: c.image, layer: c.layer, arrows: c.arrows, labels: c.labels, overview: { kicker: where, name: projectTitle }, steps: [], flowBox: c.flowBox, columns: [] };
-        if (doc.kind === 'mission-map') {
-          const map = doc.map;
-          const total = map.steps.length;
-          const phases = normalizePhases(map.phases, total);
-          base.steps = map.steps.map((step, i) => {
-            const phase = phases[phaseIndexOf(phases, i)];
-            const rects = c.steps.get(step.id) ?? [];
-            // A flow left out of the export gets no button.
-            const detail = [...flowsDetailing(project, doc.id, 'step', step.id), ...(phase ? flowsDetailing(project, doc.id, 'phase', phase.id) : [])].filter((f) => picked.includes(f));
-            return {
-              id: step.id,
-              kicker: `${prefix}${t('present.step', { n: i + 1, total })}${phase?.title ? ` · ${phase.title}` : ''}`,
-              name: step.title || t('board.step', { n: i + 1 }),
-              rects,
-              box: boundsOf(rects),
-              flows: detail.map((f) => ({ doc: firstPage(f), text: t('present.flow', { name: f.name || t('flow.default') }) })),
-            };
-          });
-          if (total > 0) {
-            base.base = c.base;
-            base.overview.kicker = `${where} · ${t('present.overview')}`;
+        const { map } = doc;
+        const asBefore = useStore.getState().mapAs;
+        const personas = mapPresentPersonas(map, doc.id, useStore.getState());
+        // Persona by persona: everyone's map first, then each persona's; else as seen in the app.
+        const views: (Id | null)[] = personas.length ? [null, ...personas] : [followed(map, asBefore)];
+        const total = map.steps.length;
+        const phases = normalizePhases(map.phases, total);
+        try {
+          for (const as of views) {
+            useStore.setState({ mapAs: as, exporting: true });
+            await nextFrame();
+            await nextFrame();
+            const c = await captureForHtml(boardRef.current ?? board, render, 'map');
+            const persona = as ? mapPersonas(project, map).find((p) => p.id === as) : undefined;
+            const who = persona ? persona.name || t('doc.unnamed') : '';
+            // Everyone's map is only an overview when each persona's follows.
+            const ids = personas.length && !as ? [] : mapSteps(map, as, useStore.getState());
+            docs.push({
+              kind: 'map',
+              width: c.width,
+              height: c.height,
+              image: c.image,
+              ...(ids.length ? { base: c.base } : {}),
+              layer: c.layer,
+              arrows: c.arrows,
+              labels: c.labels,
+              overview: { kicker: ids.length || personas.length ? `${where} · ${t('present.overview')}` : where, name: who ? t('map.as.present', { name: who }) : projectTitle },
+              steps: ids.map((id) => {
+                const i = map.steps.findIndex((s) => s.id === id);
+                const step = map.steps[i];
+                const phase = phases[phaseIndexOf(phases, i)];
+                const rects = c.steps.get(id) ?? [];
+                // A flow left out of the export gets no button.
+                const detail = [...flowsDetailing(project, doc.id, 'step', id), ...(phase ? flowsDetailing(project, doc.id, 'phase', phase.id) : [])].filter((f) => picked.includes(f));
+                return {
+                  id,
+                  kicker: `${prefix}${who ? `${who} · ` : ''}${t('present.step', { n: i + 1, total })}${phase?.title ? ` · ${phase.title}` : ''}`,
+                  name: step.title || t('board.step', { n: i + 1 }),
+                  rects,
+                  box: boundsOf(rects),
+                  flows: detail.map((f) => ({ doc: firstPage(f), text: t('present.flow', { name: f.name || t('flow.default') }) })),
+                };
+              }),
+              flowBox: c.flowBox,
+              columns: [],
+            });
           }
-        } else {
-          const columns = flowColumns(doc.flow);
-          base.columns = columns.map((col, i) => {
-            const rects = c.columns.get(col) ?? [];
-            // The column's captures, shown large beside the flow as in the app.
-            const shots = columnShots(doc.flow, col).map((n) => ({ src: n.img!, name: n.text.trim().split('\n')[0] || t('doc.unnamed') }));
-            return {
-              col,
-              kicker: `${prefix}${t('present.step', { n: i + 1, total: columns.length })}`,
-              name: flowStepName(doc.flow, col) || label,
-              rects,
-              box: boundsOf(rects),
-              ...(shots.length ? { shots } : {}),
-            };
-          });
-          if (columns.length > 0) {
-            base.base = c.base;
-            base.overview.kicker = `${where} · ${t('present.overview')}`;
-          }
+        } finally {
+          useStore.setState({ mapAs: asBefore });
+        }
+      } else if (doc.kind === 'flow') {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        const c = await captureForHtml(board, render, 'flow');
+        const base: HtmlDoc = { kind: 'flow', width: c.width, height: c.height, image: c.image, layer: c.layer, arrows: c.arrows, labels: c.labels, overview: { kicker: where, name: projectTitle }, steps: [], flowBox: c.flowBox, columns: [] };
+        const columns = flowColumns(doc.flow);
+        base.columns = columns.map((col, i) => {
+          const rects = c.columns.get(col) ?? [];
+          // The column's captures, shown large beside the flow as in the app.
+          const shots = columnShots(doc.flow, col).map((n) => ({ src: n.img!, name: n.text.trim().split('\n')[0] || t('doc.unnamed') }));
+          return {
+            col,
+            kicker: `${prefix}${t('present.step', { n: i + 1, total: columns.length })}`,
+            name: flowStepName(doc.flow, col) || label,
+            rects,
+            box: boundsOf(rects),
+            ...(shots.length ? { shots } : {}),
+          };
+        });
+        if (columns.length > 0) {
+          base.base = c.base;
+          base.overview.kicker = `${where} · ${t('present.overview')}`;
         }
         docs.push(base);
       } else if (doc.kind === 'sitemap') {
@@ -644,7 +676,7 @@ async function renderPresentationHtml(opts: ExportOptions): Promise<string> {
         const all = sitemapPersonas(project);
         try {
           for (const as of shots) {
-            useStore.setState({ sitemapAs: as, sitemapExporting: true });
+            useStore.setState({ sitemapAs: as, exporting: true });
             await nextFrame();
             await nextFrame();
             const folded = useStore.getState().folded;
@@ -742,5 +774,11 @@ export async function renderDynamicHtml(opts: Pick<ExportOptions, 'htmlDocs' | '
 
 /** Copies the board as a PNG; must be called from the click handler itself. */
 export function copyBoard(opts: RenderOptions): Promise<void> {
-  return copyPng(renderForExport(opts).then((r) => pngBlob(r.canvas)));
+  // As when exporting: only what the persona followed sees.
+  useStore.setState({ exporting: true });
+  return copyPng(
+    renderForExport(opts)
+      .finally(() => useStore.setState({ exporting: false }))
+      .then((r) => pngBlob(r.canvas)),
+  );
 }

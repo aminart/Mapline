@@ -93,8 +93,18 @@ interface State extends DocState {
   sitemapAs: Id | null;
   /** Sitemaps, seen as a persona: what it doesn't reach is dimmed, or hidden. Presenting and exports always hide it. */
   sitemapAsMode: 'dim' | 'hide';
-  /** Sitemaps: an export under way, which hides what the persona seen as doesn't reach. */
-  sitemapExporting: boolean;
+  /** Maps: the persona followed (« Voir comme »); null: everyone. Not kept in the file. */
+  mapAs: Id | null;
+  /** Maps, following a persona: the other rows dimmed, or hidden. Presenting and exports always hide them. */
+  mapAsMode: 'dim' | 'hide';
+  /** Maps, following a persona: the others' cards tied to theirs by an arrow stay. */
+  mapAsRelays: boolean;
+  /** Maps, following a persona: steps without them are folded. */
+  mapAsFold: boolean;
+  /** Maps, by document: the personas presenting goes through, one after the other. Not kept in the file. */
+  mapPresentAs: Record<Id, Id[]>;
+  /** Sitemaps and maps: an export under way, which hides what the persona seen as doesn't reach. */
+  exporting: boolean;
   /** Sitemaps: screens whose children are hidden, while the app runs. */
   folded: Record<Id, true>;
   /** Persona links: personas where placed, or in circles around one. */
@@ -123,6 +133,11 @@ interface State extends DocState {
   setSitemapFilter: (filter: string) => void;
   setSitemapSearch: (search: string) => void;
   setSitemapAs: (as: Id | null, mode?: 'dim' | 'hide') => void;
+  /** Follows a persona on the maps, or everyone again (null). */
+  setMapAs: (as: Id | null, mode?: 'dim' | 'hide') => void;
+  setMapAsRelays: (relays: boolean) => void;
+  setMapAsFold: (fold: boolean) => void;
+  setMapPresentAs: (docId: Id, personas: Id[]) => void;
   /** Hides or shows the screens under `id`. */
   setFolded: (id: Id, folded: boolean) => void;
   setAllFolded: (ids: Id[]) => void;
@@ -330,7 +345,12 @@ export const useStore = create<State>((set, get) => ({
   sitemapSearch: '',
   sitemapAs: null,
   sitemapAsMode: 'dim',
-  sitemapExporting: false,
+  mapAs: null,
+  mapAsMode: 'dim',
+  mapAsRelays: true,
+  mapAsFold: false,
+  mapPresentAs: {},
+  exporting: false,
   folded: {},
   plinksView: 'network',
   plinksCenter: null,
@@ -368,6 +388,15 @@ export const useStore = create<State>((set, get) => ({
   setSitemapFilter: (sitemapFilter) => set({ sitemapFilter }),
   setSitemapSearch: (sitemapSearch) => set({ sitemapSearch }),
   setSitemapAs: (sitemapAs, sitemapAsMode) => set(sitemapAsMode ? { sitemapAs, sitemapAsMode } : { sitemapAs }),
+  setMapAs: (mapAs, mode) => {
+    // Hiding rows folds the steps left empty, dimming them doesn't, until chosen otherwise.
+    const modes = mode && mode !== get().mapAsMode ? { mapAsMode: mode, mapAsFold: mode === 'hide' } : {};
+    // Nothing stays selected out of sight: Suppr would delete it.
+    set({ mapAs, ...modes, sel: null, multi: [], linkFrom: null });
+  },
+  setMapAsRelays: (mapAsRelays) => set({ mapAsRelays, sel: null, multi: [], linkFrom: null }),
+  setMapAsFold: (mapAsFold) => set({ mapAsFold, sel: null, multi: [], linkFrom: null }),
+  setMapPresentAs: (docId, personas) => set({ mapPresentAs: { ...get().mapPresentAs, [docId]: personas } }),
   setFolded: (id, folded) => {
     const current = get().folded;
     if (Boolean(current[id]) === folded) return;
