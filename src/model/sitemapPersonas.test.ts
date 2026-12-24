@@ -123,12 +123,12 @@ describe('sitemap seen as a persona', () => {
     const m = sitemapOf(project, sitemapId)!.sitemap;
     expect(presentPersonas(project, m)).toEqual([local]);
     // Presenting: the overview shows everyone, then the persona's own tree.
-    const st = { folded: {}, sitemapAs: null, sitemapAsMode: 'dim' as const, sitemapExporting: false };
+    const st = { folded: {}, sitemapAs: null, sitemapAsMode: 'dim' as const, exporting: false };
     expect(shownAs(project, m, { ...st, presentStep: -1 })).toEqual({ as: null, hide: true });
     expect(shownAs(project, m, { ...st, presentStep: 0 })).toEqual({ as: local, hide: true });
     expect(sitemapPlan(project, m, {}, null)[0]).toEqual({ kind: 'overview', as: local });
     // Editing, dimmed unless asked to hide; exports hide.
     expect(shownAs(project, m, { ...st, presentStep: null, sitemapAs: local })).toEqual({ as: local, hide: false });
-    expect(shownAs(project, m, { ...st, presentStep: null, sitemapAs: local, sitemapExporting: true })).toEqual({ as: local, hide: true });
+    expect(shownAs(project, m, { ...st, presentStep: null, sitemapAs: local, exporting: true })).toEqual({ as: local, hide: true });
   });
 });

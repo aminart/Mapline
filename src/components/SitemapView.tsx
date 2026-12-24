@@ -80,16 +80,16 @@ export function useShown(sitemap: Sitemap | undefined): Shown | null {
   const folded = useStore((s) => s.folded);
   const sitemapAs = useStore((s) => s.sitemapAs);
   const sitemapAsMode = useStore((s) => s.sitemapAsMode);
-  const sitemapExporting = useStore((s) => s.sitemapExporting);
+  const exporting = useStore((s) => s.exporting);
   return useMemo(() => {
     if (!sitemap) return null;
-    const { as, hide } = shownAs(project, sitemap, { presentStep, folded, sitemapAs, sitemapAsMode, sitemapExporting });
+    const { as, hide } = shownAs(project, sitemap, { presentStep, folded, sitemapAs, sitemapAsMode, exporting });
     const persona = as ? (sitemapPersonas(project).find((p) => p.id === as) ?? null) : null;
     if (!as) return { as, persona, hide, sitemap, ghosts: NO_GHOSTS, stats: sm.sitemapStats(sitemap) };
     const view = sm.viewAs(sitemap, as);
     const stats = sm.sitemapStats(view.sitemap, view.ghosts);
     return hide ? { as, persona, hide, sitemap: view.sitemap, ghosts: view.ghosts, stats } : { as, persona, hide, sitemap, ghosts: NO_GHOSTS, stats };
-  }, [project, sitemap, presentStep, folded, sitemapAs, sitemapAsMode, sitemapExporting]);
+  }, [project, sitemap, presentStep, folded, sitemapAs, sitemapAsMode, exporting]);
 }
 
 /** The draft beside a sitemap, in the right-hand panel: screens to add, things to change. Never exported. */
