@@ -195,7 +195,7 @@ function Identity({ sheet }: { sheet: PersonaSheet }) {
 
   return (
     <section className={cls('box sheet-identity', b.selected && 'is-selected')} style={identityStyle(bg, custom?.bc ?? bg, color)}>
-      <Avatar sheet={sheet} name={identity.name} accent={accent} onAccent={onAccent} />
+      <Avatar sheet={sheet} name={identity.name} accent={accent} onAccent={onAccent} system={identity.system} />
       <FitText
         singleLine
         ref={b.ref}
@@ -280,13 +280,13 @@ function Identity({ sheet }: { sheet: PersonaSheet }) {
   );
 }
 
-function Avatar({ sheet, name, accent, onAccent }: { sheet: PersonaSheet; name: string; accent: string; onAccent: string }) {
+function Avatar({ sheet, name, accent, onAccent, system }: { sheet: PersonaSheet; name: string; accent: string; onAccent: string; system: boolean }) {
   const t = useT();
   const applySheet = useStore((s) => s.applySheet);
   const input = useRef<HTMLInputElement>(null);
   return (
     <div
-      className="sheet-avatar"
+      className={cls('sheet-avatar', system && 'avatar-system')}
       style={{ background: accent, color: onAccent }}
       title={t(sheet.photo ? 'sheet.photoChange' : 'sheet.photo')}
       // The whole circle picks a photo, not just the camera button.

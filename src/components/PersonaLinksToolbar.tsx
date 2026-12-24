@@ -7,7 +7,7 @@ import * as pl from '../model/personaLinks';
 import { LINK_COLORS, PERSONA_PALETTE, personaAccent } from '../model/theme';
 import type { Id, PersonaLinks, Relation, RelationType } from '../model/types';
 import { addPersonaFromLinks, docLabel, sheetFromLocal } from '../actions';
-import { ColorMenu, IconButton, Swatches, ToolMenu } from './ToolControls';
+import { ColorMenu, IconButton, SelectMenu, Swatches, ToolMenu } from './ToolControls';
 import { CenterIcon, CirclesIcon, FilterIcon, LinkIcon, PersonIcon, PersonLinksIcon, PlusIcon, SwapIcon, TrashIcon, ZoneIcon } from './Icons';
 import { readableOn } from '../model/color';
 import { DASH_LABEL, LineSample, currentType, initials } from './PersonaLinksView';
@@ -150,7 +150,7 @@ function AddPersonaMenu({ links }: { links: PersonaLinks }) {
                       close();
                     }}
                   >
-                    <span className="plinks-avatar plinks-avatar-sm" style={{ background: accent, color: onAccent }}>
+                    <span className={cls('plinks-avatar plinks-avatar-sm', p.system && 'avatar-system')} style={{ background: accent, color: onAccent }}>
                       {p.photo ? <img src={p.photo} alt="" /> : initials(p.name)}
                     </span>
                     <span className="plinks-menu-text">
@@ -355,6 +355,8 @@ function NodeControls({ links, id }: { links: PersonaLinks; id: Id }) {
   const setDoc = useStore((s) => s.setDoc);
   const select = useStore((s) => s.select);
   const applyPersonaLinks = useStore((s) => s.applyPersonaLinks);
+  const applyProject = useStore((s) => s.applyProject);
+  const docId = useStore((s) => s.docId);
   const node = links.nodes.find((n) => n.id === id);
   const info = node ? pl.resolveRef(project, node.ref, pl.pageInfos(project, links)) : undefined;
   if (!node || !info) return null;
@@ -389,12 +391,18 @@ function NodeControls({ links, id }: { links: PersonaLinks; id: Id }) {
         </>
       ) : (
         <span className="plinks-chip">
-          <span className="plinks-avatar plinks-avatar-sm" style={{ background: accent, color: onAccent }}>
+          <span className={cls('plinks-avatar plinks-avatar-sm', info.system && 'avatar-system')} style={{ background: accent, color: onAccent }}>
             {info.photo ? <img src={info.photo} alt="" /> : initials(info.name)}
           </span>
           {info.name || t('doc.unnamed')}
         </span>
       )}
+      <SelectMenu
+        label={t('persona.nature')}
+        value={info.system ? 'system' : 'person'}
+        options={(['person', 'system'] as const).map((k) => ({ key: k, label: t(`persona.nature.${k}`) }))}
+        onPick={(k) => applyProject((p) => pl.setPersonaSystem(p, node.ref, k === 'system', docId))}
+      />
       <IconButton label={t('plinks.center')} onClick={() => setPlinks({ plinksView: 'circles', plinksCenter: id })}>
         <CenterIcon />
       </IconButton>

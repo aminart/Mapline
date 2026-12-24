@@ -28,6 +28,8 @@ export interface Persona {
   color: number;
   /** Shows the row of needs and frustrations under the persona's row. */
   showNeeds?: boolean;
+  /** A piece of software or a system rather than a person: drawn in a rounded square. */
+  system?: boolean;
 }
 
 /** What a persona needs and what frustrates them at a step: one item per line. */
@@ -221,6 +223,8 @@ export interface PersonaSheet {
   color: number;
   /** Photo as a data URL, stored inside the project file. */
   photo: string | null;
+  /** A piece of software or a system rather than a person (its map persona's while in sync). */
+  system?: boolean;
   fields: SheetField[];
   quote: string;
   tags: string[];
@@ -411,6 +415,8 @@ export interface LocalPersona {
   role: string;
   /** #RRGGBB. */
   color: string;
+  /** A piece of software or a system rather than a person. */
+  system?: boolean;
 }
 
 /** A persona placed on the page: its card's top left corner, in pixels. */

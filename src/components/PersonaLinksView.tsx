@@ -327,7 +327,7 @@ export function PersonaLinksView() {
                   }
                 }}
               >
-                <span className="plinks-avatar" style={{ background: accent, color: onAccent }}>
+                <span className={cls('plinks-avatar', info.system && 'avatar-system')} style={{ background: accent, color: onAccent }}>
                   {info.photo ? <img src={info.photo} alt="" /> : initials(info.name)}
                 </span>
                 <span className="plinks-text">

@@ -264,8 +264,16 @@ export function removePersona(doc: Blueprint, personaId: Id): Blueprint {
   return prune({ ...doc, personas: doc.personas.filter((p) => p.id !== personaId) });
 }
 
-export function setPersona(doc: Blueprint, personaId: Id, patch: { name?: string; role?: string }): Blueprint {
-  return { ...doc, personas: doc.personas.map((p) => (p.id === personaId ? { ...p, ...patch } : p)) };
+export function setPersona(doc: Blueprint, personaId: Id, patch: { name?: string; role?: string; system?: boolean }): Blueprint {
+  return { ...doc, personas: doc.personas.map((p) => (p.id === personaId ? withSystem({ ...p, ...patch }) : p)) };
+}
+
+/** Software or a system rather than a person: kept as `system: true`, absent for a person. */
+export function withSystem<T extends { system?: boolean }>(o: T): T {
+  if (o.system) return o.system === true ? o : { ...o, system: true };
+  if (!('system' in o)) return o;
+  const { system: _drop, ...rest } = o;
+  return rest as T;
 }
 
 // Needs and frustrations

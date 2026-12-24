@@ -8,7 +8,7 @@
  */
 
 import type { Flow, FlowDoc, FlowSource, Id, PersonaSheetDoc, Project } from './types';
-import { activityKeyOf, normalizePhases } from './ops';
+import { activityKeyOf, normalizePhases, withSystem } from './ops';
 import { addDoc, linkedPersona, missionMapOf, updateFlow } from './project';
 import { rehomeNodes } from './personaLinks';
 
@@ -115,8 +115,8 @@ export function withLinksKept(project: Project, change: (project: Project) => Pr
       changed = true;
       const before = project.docs.find((b): b is PersonaSheetDoc => b.id === d.id && b.kind === 'persona');
       const was = before?.sheet.sync ? linkedPersona(project, before.sheet) : undefined;
-      const identity = was ? { name: was.persona.name, role: was.persona.role, color: was.persona.color } : {};
-      return { ...d, sheet: { ...d.sheet, ...identity, link: null } };
+      const identity = was ? { name: was.persona.name, role: was.persona.role, color: was.persona.color, system: was.persona.system } : {};
+      return { ...d, sheet: withSystem({ ...d.sheet, ...identity, link: null }) };
     }
     if (d.kind !== 'flow') return d;
     let flow = d.flow;

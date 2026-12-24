@@ -149,7 +149,7 @@ export function sheetFromLocal(nodeId: Id) {
   const node = doc.links.nodes.find((n) => n.id === nodeId);
   const local = node?.ref.kind === 'local' ? doc.links.locals?.find((l) => l.id === node.ref.id) : undefined;
   if (!local) return;
-  const sheet = sheetDoc({ ...createSheet('classic', lang), name: local.name, role: local.role, color: nearestPaletteColor(local.color) });
+  const sheet = sheetDoc({ ...createSheet('classic', lang), name: local.name, role: local.role, color: nearestPaletteColor(local.color), ...(local.system ? { system: true } : {}) });
   applyProject((p) => updatePersonaLinks(addDoc(p, sheet), docId, (links) => replaceRef(links, nodeId, { kind: 'sheet', id: sheet.id })));
 }
 

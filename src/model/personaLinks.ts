@@ -10,8 +10,8 @@
  */
 
 import type { BoxStyle, Id, LocalPersona, PersonaLinks, PersonaNode, PersonaRef, PersonaZone, Project, Relation, RelationDash, RelationDir, RelationType } from './types';
-import { sheetFor, sheetIdentity } from './project';
-import { uid } from './ops';
+import { setSheetIdentity, sheetFor, sheetIdentity, updateMap, updatePersonaLinks } from './project';
+import { setPersona, uid, withSystem } from './ops';
 import { translate, type Lang } from '../i18n';
 import { PERSONA_PALETTE } from './theme';
 
@@ -61,6 +61,8 @@ export interface PersonaInfo {
   photo: string | null;
   /** Its own colour (#RRGGBB), for a persona of the page only. */
   hex?: string;
+  /** Software or a system rather than a person. */
+  system: boolean;
   /** Its sheet, when it has one. */
   sheetId: Id | null;
   /** The map it comes from (the first one holding it). */
@@ -89,6 +91,7 @@ export function projectPersonaInfos(project: Project): PersonaInfo[] {
         color: p.color,
         style: d.map.styles[`persona:${p.id}`],
         photo: sheet?.sheet.photo ?? null,
+        system: !!p.system,
         sheetId: sheet?.id ?? null,
         mapDocId: d.id,
       });
@@ -97,14 +100,14 @@ export function projectPersonaInfos(project: Project): PersonaInfo[] {
   for (const d of project.docs) {
     if (d.kind !== 'persona' || d.sheet.link) continue;
     const id = sheetIdentity(project, d.sheet);
-    out.push({ ref: { kind: 'sheet', id: d.id }, name: id.name, role: id.role, color: id.color, style: undefined, photo: d.sheet.photo, sheetId: d.id, mapDocId: null });
+    out.push({ ref: { kind: 'sheet', id: d.id }, name: id.name, role: id.role, color: id.color, style: undefined, photo: d.sheet.photo, system: id.system, sheetId: d.id, mapDocId: null });
   }
   return out;
 }
 
 /** The page's own personas, shown as the project's are. */
 export function localInfos(links: PersonaLinks): PersonaInfo[] {
-  return (links.locals ?? []).map((l) => ({ ref: { kind: 'local', id: l.id }, name: l.name, role: l.role, color: 0, hex: l.color, style: { bc: l.color }, photo: null, sheetId: null, mapDocId: null }));
+  return (links.locals ?? []).map((l) => ({ ref: { kind: 'local', id: l.id }, name: l.name, role: l.role, color: 0, hex: l.color, style: { bc: l.color }, photo: null, system: !!l.system, sheetId: null, mapDocId: null }));
 }
 
 /** Every persona a page can show: the project's, then its own. */
@@ -187,7 +190,20 @@ export function nearestPaletteColor(hex: string): number {
 export function setLocal(links: PersonaLinks, id: Id, patch: Partial<Omit<LocalPersona, 'id'>>): PersonaLinks {
   const local = links.locals?.find((l) => l.id === id);
   if (!local || Object.entries(patch).every(([k, v]) => local[k as keyof LocalPersona] === v)) return links;
-  return { ...links, locals: links.locals!.map((l) => (l.id === id ? { ...l, ...patch } : l)) };
+  return { ...links, locals: links.locals!.map((l) => (l.id === id ? withSystem({ ...l, ...patch }) : l)) };
+}
+
+/**
+ * Makes a persona software or a system (`system`), or a person again, where it
+ * is kept: its map, its sheet (and the map persona it is in sync with), or the
+ * page `linksDocId` for a page's own persona.
+ */
+export function setPersonaSystem(project: Project, ref: PersonaRef, system: boolean, linksDocId: Id): Project {
+  if (ref.kind === 'sheet') return setSheetIdentity(project, ref.id, { system });
+  if (ref.kind === 'local') return updatePersonaLinks(project, linksDocId, (l) => setLocal(l, ref.id, { system }));
+  const info = projectPersonaInfos(project).find((p) => p.ref.kind === 'persona' && p.ref.id === ref.id);
+  if (!info?.mapDocId) return project;
+  return updateMap(project, info.mapDocId, (m) => setPersona(m, ref.id, { system }));
 }
 
 /** A card now shows another persona (a page's own persona turned into a sheet): its relations stay. */

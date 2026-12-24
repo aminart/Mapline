@@ -175,7 +175,7 @@ function FlowHeader({ flow }: { flow: Flow }) {
                   const { accent, onAccent } = personaAccent(persona.color, style);
                   return (
                     <span key={persona.id} className="flow-main-pill">
-                      <span className="flow-main-avatar" style={{ background: accent, color: onAccent }} aria-hidden="true">
+                      <span className={cls('flow-main-avatar', persona.system && 'avatar-system')} style={{ background: accent, color: onAccent }} aria-hidden="true">
                         {photo ? <img src={photo} alt="" /> : (persona.name || '?').charAt(0).toUpperCase()}
                       </span>
                       <span className="flow-main-name">{persona.name || t('doc.unnamed')}</span>

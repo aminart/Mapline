@@ -86,7 +86,7 @@ function PersonaRow(props: { persona: Persona; index: number; hasDivider: boolea
           <GripIcon />
         </span>
         {/* The photo of the persona's sheet, when it has one. */}
-        <div className="avatar" aria-hidden="true" style={{ background: accent, color: onAccent }}>
+        <div className={cls('avatar', persona.system && 'avatar-system')} aria-hidden="true" style={{ background: accent, color: onAccent }}>
           {sheet?.sheet.photo ? <img src={sheet.sheet.photo} alt="" /> : (persona.name || '?').charAt(0).toUpperCase()}
         </div>
         <div className="persona-fields">
