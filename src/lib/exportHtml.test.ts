@@ -53,6 +53,19 @@ describe('presentationHtml', () => {
   });
 });
 
+/** Up to the comma or the bracket that ends it. */
+function firstArgument(code: string): string {
+  let depth = 0;
+  for (let i = 0; i < code.length; i++) {
+    if ('([{'.includes(code[i])) depth++;
+    else if (depth && ')]}'.includes(code[i])) depth--;
+    else if (!depth && ',)'.includes(code[i])) return code.slice(0, i);
+  }
+  return code;
+}
+/** The keys it can be, `on ? 'a' : 'b'` included; not what is compared with. */
+const keysIn = (arg: string) => [...arg.matchAll(/(===\s*)?'(\w+)'/g)].filter((m) => !m[1]).map((m) => m[2]);
+
 describe('dynamicHtml', () => {
   const strings = (lang: Lang) => Object.fromEntries(DYNAMIC_KEYS.map((k) => [k.slice('dyn.'.length), translate(lang, k)]));
   const html = dynamicHtml({ title: '</script><b>', people: [], docs: [] }, 'fr', { ...strings('fr'), noscript: 'JS' });
@@ -67,7 +80,7 @@ describe('dynamicHtml', () => {
   });
 
   it('has a text for each one the page asks for, in both languages', () => {
-    const asked = [...html.matchAll(/\b(?:t|count)\('(\w+)'/g)].map((m) => m[1]);
+    const asked = [...html.matchAll(/\b(?:msg|count)\(/g)].flatMap((m) => keysIn(firstArgument(html.slice(m.index + m[0].length, m.index + 400))));
     expect(asked.length).toBeGreaterThan(50);
     for (const lang of ['fr', 'en'] as const) for (const key of asked) expect(strings(lang)).toHaveProperty(key);
   });

@@ -68,6 +68,14 @@ export function onDark(hex: string, bg: string, ratio: number): string {
   return out;
 }
 
+/** `hex`, its hue turned by `degrees`; a grey takes some colour to have one. */
+export function hueShifted(hex: string, degrees: number): string {
+  const rgb = parseHex(hex);
+  if (!rgb) return hex;
+  const hsl = rgbToHsl(...rgb);
+  return hslToHex({ h: (hsl.h + degrees) % 360, s: Math.max(hsl.s, 0.35), l: hsl.l });
+}
+
 const DARK = '#191B20';
 const LIGHT = '#FFFFFF';
 

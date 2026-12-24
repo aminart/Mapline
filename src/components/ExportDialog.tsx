@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { activeFlow, useMap, useStore, useT } from '../store';
 import { cardsWithShots } from '../model/flowShots';
-import { copyBoard, docLabel, exportBoard, type ExportOptions } from '../actions';
+import { copyBoard, docLabel, exportBoard, renderDynamicHtml, type ExportOptions } from '../actions';
 import type { ExportFormat } from '../lib/exportFormats';
 import type { PdfLayout } from '../lib/exportPdf';
 import { collectNotes } from '../model/ops';
@@ -17,7 +17,7 @@ const OPTIONS_KEY = 'mapline:export';
 const FORMATS: ExportFormat[] = ['png', 'jpeg', 'pdf', 'pptx', 'html', 'csv'];
 const SCALES = [1, 2, 3];
 
-const DEFAULTS: ExportOptions = { format: 'png', scale: 2, transparent: false, storyboard: true, info: true, pdfLayout: 'a4', overview: true, notes: true, shotPages: true, slides: 'project', slidePhases: true, slideMode: 'edit', sitemapPages: 'branches', htmlStyle: 'classic' };
+const DEFAULTS: ExportOptions = { format: 'png', scale: 2, transparent: false, storyboard: true, info: true, pdfLayout: 'a4', overview: true, notes: true, shotPages: true, slides: 'project', slidePhases: true, slideMode: 'edit', sitemapPages: 'branches', htmlStyle: 'classic', htmlOver: '' };
 const PDF_LAYOUTS: PdfLayout[] = ['single', 'a4', 'a3', 'phases'];
 
 function loadOptions(): ExportOptions {
@@ -38,6 +38,7 @@ function loadOptions(): ExportOptions {
       slideMode: saved.slideMode === 'image' ? 'image' : 'edit',
       sitemapPages: saved.sitemapPages === 'fit' ? 'fit' : 'branches',
       htmlStyle: saved.htmlStyle === 'dynamic' ? 'dynamic' : 'classic',
+      htmlOver: typeof saved.htmlOver === 'string' ? saved.htmlOver : '',
     };
   } catch {
     return DEFAULTS;
@@ -173,6 +174,12 @@ export function ExportDialog() {
             </div>
           </fieldset>
         )}
+        {isDynamic && (
+          <fieldset className="field-group">
+            <legend>{t('export.html.over')}</legend>
+            <input className="export-over" aria-label={t('export.html.over')} value={opts.htmlOver ?? ''} maxLength={80} placeholder={t('export.html.overHint')} onChange={(e) => update({ htmlOver: e.target.value })} />
+          </fieldset>
+        )}
         {shown.format === 'html' && docCount > 1 && (
           <fieldset className="field-group export-docs">
             <legend>{t('export.html.docs')}</legend>
@@ -282,6 +289,7 @@ export function ExportDialog() {
               </label>
             )}
             {shown.format === 'html' && <p className="muted-sm export-note">{t(isDynamic ? 'export.html.dynamicNote' : docCount > 1 && !htmlAll ? 'export.html.noteSome' : 'export.html.note')}</p>}
+            {isOpen && isDynamic && !htmlEmpty && <ExportWeight docIds={docCount > 1 && !htmlAll ? picked : project.docs.map((d) => d.id)} storyboard={opts.storyboard} info={opts.info} />}
             {shown.format === 'pdf' && shown.pdfLayout !== 'single' && (
               <label className="toggle toggle-inline">
                 <input type="checkbox" checked={opts.overview} onChange={(e) => update({ overview: e.target.checked })} />
@@ -335,6 +343,32 @@ export function ExportDialog() {
       </div>
     </dialog>
   );
+}
+
+/** How heavy the dynamic presentation will be: made as it would be exported, then measured. */
+function ExportWeight({ docIds, storyboard, info }: { docIds: string[]; storyboard: boolean; info: boolean }) {
+  const t = useT();
+  const project = useStore((s) => s.project);
+  const [bytes, setBytes] = useState<number | null>(null);
+  const key = docIds.join();
+  useEffect(() => {
+    let off = false;
+    setBytes(null);
+    // Once the dialog is drawn: pictures take a moment to be made lighter.
+    const timer = setTimeout(() => {
+      renderDynamicHtml({ htmlDocs: key.split(','), storyboard, info })
+        .then((html) => !off && setBytes(new Blob([html]).size))
+        // Exporting will say what is wrong.
+        .catch(() => undefined);
+    }, 150);
+    return () => {
+      off = true;
+      clearTimeout(timer);
+    };
+  }, [project, key, storyboard, info]);
+  const mb = (bytes ?? 0) / 1_000_000;
+  const size = mb < 1 ? t('export.html.kb', { n: Math.max(1, Math.round(mb * 1000)) }) : t('export.html.mb', { n: mb.toLocaleString(useStore.getState().lang, { maximumFractionDigits: 1 }) });
+  return <p className="muted-sm export-note">{bytes === null ? t('export.html.weighing') : t('export.html.weight', { size })}</p>;
 }
 
 /** Before a presentation leaves the app: what it would miss, each item opening the place to complete. */
