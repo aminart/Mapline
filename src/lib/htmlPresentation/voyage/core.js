@@ -61,8 +61,8 @@ function readMap(m) {
   return {
     M,
     STEPS,
-    /** Its personas, top to bottom; one without any card has no path to follow. */
-    ROWS: m.people.filter((p) => M.cards.some((c) => c.person === p)),
+    /** Its personas, top to bottom; one without any card, pain or need has no path to follow. */
+    ROWS: m.people.filter((p) => M.cards.some((c) => c.person === p) || M.needs[p]),
     /** What each one does at each step, in one sentence: "or" between two possibilities, "then" between two moments. */
     says: cards.map((of) =>
       of.map((c) => (c.length ? c.map((q, i) => (i ? msg(q.slot === c[i - 1].slot ? 'orText' : 'thenText') + lower(q.text) : q.text)).join('') : null)),

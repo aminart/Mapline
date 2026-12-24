@@ -171,16 +171,15 @@ function shelve() {
       add([q.title, q.scene?.text].filter(Boolean).join('. '), () => visit(k, s), at);
       for (const p of m.ROWS) {
         const { needs = [], pains = [] } = m.M.needs[p]?.[s] ?? {},
-          name = P[p].name,
-          there = m.says[s][p] ? p : undefined;
+          name = P[p].name;
         if (m.says[s][p]) add(msg('colon', { name }) + m.says[s][p], () => visit(k, s, p), { ...at, who: p });
-        for (const text of pains) add(msg('painIs', { text }), () => visit(k, s, there), { ...at, who: p });
+        for (const text of pains) add(msg('painIs', { text }), () => visit(k, s, p), { ...at, who: p });
         for (const text of needs)
           add(
             msg('needIs', { text }),
             () => {
               wants = true;
-              visit(k, s, there);
+              visit(k, s, p);
             },
             { ...at, who: p },
           );

@@ -128,11 +128,13 @@ function enterFlow(s, x, y) {
   if (all.length === 1) openFlow(x, y, all[0]);
   else go(s);
 }
-const pain = (s, p) => M.needs[p]?.[s]?.pains[0],
-  need = (s, p) => M.needs[p]?.[s]?.needs[0];
+const pains = (s, p) => M.needs[p]?.[s]?.pains ?? [],
+  needs = (s, p) => M.needs[p]?.[s]?.needs ?? [];
+/** Whether a persona has something at a step: an activity, or only a pain or a need. */
+const there = (s, p) => !!says[s][p] || pains(s, p).length > 0 || needs(s, p).length > 0;
 /** How tense a step is for a persona, read from their pains only: about 1 when something hurts, negative when all goes well. */
 const strain = (s, p) => {
-  const n = M.needs[p]?.[s]?.pains.length ?? 0;
+  const n = pains(s, p).length;
   return n ? Math.min(1.25, 0.9 + n * 0.12) : says[s][p] ? -0.55 : 0;
 };
 /* What the counters bring out: nothing, the pains or the needs. */
@@ -141,7 +143,7 @@ let only = null,
   dim = 0,
   hot = null,
   DT = 0;
-const lits = (s, p) => !!says[s][p] && !!(lastOnly === 'pain' ? pain(s, p) : need(s, p)),
+const lits = (s, p) => (lastOnly === 'pain' ? pains(s, p) : needs(s, p)).length > 0,
   fade = (on) => (on ? 1 : 1 - 0.82 * dim);
 /** The free rows drawn; the others are found by searching. */
 const ROWS_MAX = 3;
@@ -198,7 +200,7 @@ let wants = false,
   drift = 0,
   drag = null,
   geo;
-const shown = (s) => crew.some((p) => says[s][p]);
+const shown = (s) => crew.some((p) => there(s, p));
 const path = () => {
   const all = STEPS.map((_, s) => s),
     mine = crew.length < ROWS.length && crew.length ? all.filter(shown) : all;
@@ -224,7 +226,7 @@ function layout() {
   const near = (p) => {
     let t = 0;
     STEPS.forEach((_, s) => {
-      if (says[s][p]) t += vis[s] * clamp(1 - Math.abs(idx[s] - pos));
+      if (there(s, p)) t += vis[s] * clamp(1 - Math.abs(idx[s] - pos));
     });
     return clamp(t);
   };
@@ -437,23 +439,23 @@ function draw(dt) {
       thin = lerp(3.5, 2.5, o),
       seg = [];
     cols.forEach((c, s) => {
-      if (vis[s] > 0.02) seg.push({ s, x0: c.x, x1: c.x + c.w, on: !!says[s][p], f: c.f });
+      if (vis[s] > 0.02) seg.push({ s, x0: c.x, x1: c.x + c.w, on: !!says[s][p], there: there(s, p), f: c.f });
     });
-    const a = seg.findIndex((v) => v.on),
+    const a = seg.findIndex((v) => v.there),
       b =
         seg.length -
         1 -
         seg
           .slice()
           .reverse()
-          .findIndex((v) => v.on);
+          .findIndex((v) => v.there);
     if (a < 0) return;
     const use = seg.slice(a, b + 1),
       up = [],
       bend = lerp(narrow ? 13 : 26, narrow ? 2 : 9, o);
     // From afar, the ribbon sinks where it hurts and rises where all goes well.
     use.forEach((v, i) => {
-      v.dy = o * h * 0.13 * strain(v.s, p);
+      v.dy = v.on ? o * h * 0.13 * strain(v.s, p) : 0;
       const t = v.on ? full * lerp(lerp(0.72, 1, v.f), 0.74, o) * clamp(vis[v.s] * 1.2) + thin : thin,
         g0 = v.on ? Math.min(lerp(bend, narrow ? 5 : 17, o), (v.x1 - v.x0) / 3) : 0;
       up.push([v.x0 + (i ? g0 : Math.min(g0, bend)), t, i > 0, v.dy], [v.x1 - (i < use.length - 1 ? g0 : Math.min(g0, bend)), t, false, v.dy]);
@@ -652,13 +654,13 @@ function draw(dt) {
     const beside = !bare && shot.full - shot.w > 270;
     let by = bare ? geo.picBottom + 14 + geo.rowsH + geo.toolsH + 76 + (wants ? 18 : 0) : beside ? shot.y + shot.h - 6 : shot.y + shot.h - 14;
     const said = [
-        ...crew.filter((p) => pain(step, p)).map((p) => [p, pain(step, p), true]),
-        ...(wants ? crew.filter((p) => need(step, p)).map((p) => [p, need(step, p), false]) : []),
+        ...crew.flatMap((p) => pains(step, p).map((text) => [p, text, true])),
+        ...(wants ? crew.flatMap((p) => needs(step, p).map((text) => [p, text, false])) : []),
       ],
       turn = Math.max(0, age - 0.75) / 3.2;
     // One bubble at a time on a phone, two or three elsewhere; the next ones take turns.
     const fits = Math.floor((shot.h + 26) / (wants ? 83 : 72)),
-      per = narrow || bare || (wants && !beside) ? 1 : clamp(fits, 1, wants ? 3 : 2);
+      per = narrow || bare || (wants && !beside) ? 1 : clamp(fits, 1, beside || wants ? 3 : 2);
     pages = Math.ceil(said.length / per);
     const page = pages > 1 ? Math.floor(turn) % pages : 0;
     said
@@ -700,6 +702,19 @@ function draw(dt) {
         g.restore();
         by -= 8;
       });
+    // More to come: which ones these are.
+    if (pages > 1 && age > 0.75) {
+      const text = msg('pageOf', { n: page + 1, total: pages });
+      font(14, 700);
+      const w = g.measureText(text).width + 20,
+        x = beside ? shot.x + shot.w + 18 : shot.x + 14;
+      g.fillStyle = '#14172a';
+      g.beginPath();
+      g.roundRect(x, by - 26, w, 26, 13);
+      g.fill();
+      g.fillStyle = '#fff';
+      put(text, x + 10, by - 12.5);
+    }
   }
   if (started) tools(css(ink));
   // The door to the flow detailing the step.
@@ -872,14 +887,14 @@ function alerts() {
   const say1 = (kind, text) => (kind ? msg('needIs', { text: lower(text) }) : msg('quoted', { text }));
   crew.forEach((p) =>
     STEPS.forEach((_, s) => {
-      const texts = [pain(s, p) && !(only === 'need' && o > 0.5) && pain(s, p), (only ? (only === 'need' && o > 0.5) || (wants && o < 0.5) : wants) && need(s, p)];
-      if (!texts.some(Boolean) || !says[s][p] || vis[s] < 0.5) return;
+      const texts = [only === 'need' && o > 0.5 ? [] : pains(s, p), (only ? (only === 'need' && o > 0.5) || (wants && o < 0.5) : wants) ? needs(s, p) : []];
+      if (!texts.some((all) => all.length) || vis[s] < 0.5) return;
       const c = cols[s],
         R = ry[p],
         a = row[p] * vis[s] * Math.max(o, clamp(1 - c.f * 4));
       if (a < 0.03 || c.x > W || c.x + c.w < 0) return;
       // A mark never overflows its cell: it shrinks with it, and two become one in a narrow column.
-      const two = texts.every(Boolean),
+      const two = texts.every((all) => all.length),
         full = lerp(narrow ? 20 : 24, narrow ? 17 : 22, o),
         z = Math.max(7, Math.min(full, R.h * lerp(1, 0.78, o), o > 0.5 ? c.w * 0.8 : 99)),
         beside = two && (o < 0.5 || c.w > 2 * z + 14),
@@ -888,7 +903,7 @@ function alerts() {
         mid = o > 0.5 && (narrow || c.w < 50);
       const y = tight ? R.y + Math.min(R.h / 2, z / 2 + 2) : R.y + Math.max(z * 0.42, R.h * 0.08) + o * R.h * 0.1,
         x0 = mid ? c.x + c.w / 2 - (beside ? (z + 4) / 2 : 0) : c.x + lerp(narrow ? 12 : 18, tight ? z / 2 + 3 : 7, o);
-      (merged ? [2] : texts[0] ? (two ? [0, 1] : [0]) : [1]).forEach((kind, i) => {
+      (merged ? [2] : texts[0].length ? (two ? [0, 1] : [0]) : [1]).forEach((kind, i) => {
         const x = x0 + i * (z + 4),
           small = z < 14;
         g.globalAlpha = a;
@@ -910,6 +925,12 @@ function alerts() {
           g.beginPath();
           g.arc(x, y, z * 0.27, 0, 7);
           g.fill();
+        } else if (!small && texts[kind].length > 1) {
+          // Several: how many.
+          const n = String(texts[kind].length);
+          font(z * 0.62, 700);
+          g.fillStyle = '#fff';
+          g.fillText(n, x - g.measureText(n).width / 2, y + 0.5);
         } else if (kind) {
           g.fillStyle = '#fff';
           g.beginPath();
@@ -938,14 +959,14 @@ function alerts() {
         if (a > 0.5 && x > 0 && x < W)
           spots.push([
             1000 + p * 100 + s * 2 + 1 + (kind === 1 ? 1 : 0),
-            mine.map((k) => msg(k ? 'needOf' : 'painOf', { name: P[p].name, step: STEPS[s].title, text: texts[k] })).join('. '),
+            mine.map((k) => msg(k ? 'needOf' : 'painOf', { name: P[p].name, step: STEPS[s].title, text: texts[k].join(' ; ') })).join('. '),
             x,
             y,
             z + 8,
             z + 8,
             () => go(s),
           ]);
-        if (o > 0.9 && mouse && Math.abs(mouse[0] - x) < hw && Math.abs(mouse[1] - y) < hh) talk = [x, y, mine.map((k) => say1(k, texts[k])).join(' ')];
+        if (o > 0.9 && mouse && Math.abs(mouse[0] - x) < hw && Math.abs(mouse[1] - y) < hh) talk = [x, y, mine.flatMap((k) => texts[k].map((text) => say1(k, text))).join('\n')];
       });
     }),
   );
@@ -1268,8 +1289,8 @@ function opening() {
 }
 function counts() {
   const way = path(),
-    tot = (f) => way.reduce((k, s) => k + crew.filter((p) => f(s, p) && says[s][p]).length, 0);
-  return { n: way.length, both: way.filter((s) => crew.every((p) => says[s][p])).length, pain: tot(pain), need: tot(need) };
+    tot = (f) => way.reduce((k, s) => k + crew.reduce((n, p) => n + f(s, p).length, 0), 0);
+  return { n: way.length, both: way.filter((s) => crew.every((p) => there(s, p))).length, pain: tot(pains), need: tot(needs) };
 }
 function summary() {
   const { n, both } = counts(),

@@ -2196,3 +2196,6 @@ div.gate {
     flex: 1 1 40%;
   }
 }
+#tip {
+  white-space: pre-line;
+}

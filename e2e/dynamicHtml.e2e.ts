@@ -139,6 +139,30 @@ test('goes through a flow, its choices made by the viewer', async ({ page }, inf
   expect(wrong).toEqual([]);
 });
 
+test('shows and counts every pain and need of a step, not only the first', async ({ page }, info) => {
+  const file = info.outputPath('irritants.mapline');
+  await clinicFile(file);
+  const project = JSON.parse(await readFile(file, 'utf8'));
+  const { map } = project.docs[0];
+  const paul = map.personas.find((p: { name: string }) => p.name === 'Paul Garnier').id;
+  // The last step: Paul does nothing there, but something hurts.
+  const [first, last] = [map.steps[0].id, map.steps.at(-1).id];
+  map.needs = { [`${paul}:${first}`]: { needs: 'Besoin un\nBesoin deux', pains: 'Trop long\nTrop cher\nTrop loin\nTrop tard' }, [`${paul}:${last}`]: { needs: '', pains: 'Aucune nouvelle' } };
+  await writeFile(file, JSON.stringify(project));
+  const html = info.outputPath('irritants.html');
+  await exportDynamic(page, file, html);
+  const wrong = await openAlone(page, html, '#avec=paul-garnier&vue=entiere');
+  await expect(page.locator('#cp')).toHaveText('5 irritants');
+  await expect(page.locator('#cn')).toHaveText('2 besoins');
+  await page.keyboard.press('1');
+  // Those that don't fit take turns.
+  for (const text of ['Trop long', 'Trop cher', 'Trop loin', 'Trop tard']) {
+    await expect(page.locator('#say')).toContainText(text);
+    await expect(page.locator('#ink')).toContainText(text, { timeout: 16_000 });
+  }
+  expect(wrong).toEqual([]);
+});
+
 test('draws nothing while nothing moves', async ({ page }, info) => {
   const project = info.outputPath('clinique.mapline');
   await clinicFile(project);

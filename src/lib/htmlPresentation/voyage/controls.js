@@ -34,10 +34,10 @@ function told() {
     if (l.a.step === step && crew.includes(l.a.person) && crew.includes(l.b.person))
       parts.push(msg('handsOver', { a: P[l.a.person].name, b: P[l.b.person].name, label: l.label }).trim());
   for (const p of crew) {
-    if (!says[step][p]) continue;
-    parts.push(msg('colon', { name: P[p].name }) + says[step][p]);
-    if (pain(step, p)) parts.push(msg('painIs', { text: pain(step, p) }));
-    if (wants && need(step, p)) parts.push(msg('needIs', { text: need(step, p) }));
+    if (says[step][p]) parts.push(msg('colon', { name: P[p].name }) + says[step][p]);
+    const name = says[step][p] ? '' : msg('colon', { name: P[p].name });
+    for (const text of pains(step, p)) parts.push(name + msg('painIs', { text }));
+    if (wants) for (const text of needs(step, p)) parts.push(name + msg('needIs', { text }));
   }
   for (const q of rows) if (q.cells[step]) parts.push(msg('colon', { name: q.title }) + q.cells[step]);
   return parts.filter(Boolean).join('. ');
@@ -478,7 +478,7 @@ function rest() {
   if (moving || drag || (!started && !still && !layer) || age < 3.2 || (found && now - found.t < 2.5)) return wake();
   slept = true;
   const due = [];
-  if (playing && !layer) due.push(4.02 - beat);
+  if (playing && !layer) due.push(stay() + 0.02 - beat);
   if (pages > 1 && !whole && !layer) {
     const k = (Math.max(0, age - 0.75) / 3.2) % 1;
     if (k < 0.16 && !still) return wake();
@@ -490,6 +490,8 @@ for (const e of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel', 'cl
   addEventListener(e, wake, { passive: true, capture: true });
 document.addEventListener('visibilitychange', wake);
 document.addEventListener('pointerleave', wake);
+/** How long autoplay stays at a step: until every bubble has had its turn. */
+const stay = () => Math.max(4, whole || pages < 2 ? 0 : 0.75 + pages * 3.2);
 function frame(ms) {
   loop = 0;
   moving = false;
@@ -501,7 +503,7 @@ function frame(ms) {
   now += spent;
   if (playing && started && !layer) {
     beat += spent;
-    if (beat > 4) {
+    if (beat > stay()) {
       beat = 0;
       next();
     }
