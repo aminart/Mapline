@@ -15,6 +15,7 @@ let firsts = [];
 let bits = [];
 let rows = [];
 let hands = [];
+let marks = [];
 let bare = true;
 let stepIds = [];
 let BEST = 0;
@@ -145,8 +146,14 @@ let only = null,
   DT = 0;
 const lits = (s, p) => (lastOnly === 'pain' ? pains(s, p) : needs(s, p)).length > 0,
   fade = (on) => (on ? 1 : 1 - 0.82 * dim);
-/** The free rows drawn; the others are found by searching. */
-const ROWS_MAX = 3;
+/** The free rows that say something at a step: on two columns beyond three, then by turns when there are still too many. */
+function grid(s) {
+  const all = rows.filter((q) => q.cells[s]),
+    across = !narrow && all.length > 3 ? 2 : 1,
+    most = narrow ? 4 : 3,
+    lines = Math.min(most, Math.ceil(all.length / across));
+  return { all, across, lines, turns: Math.max(1, Math.ceil(all.length / (across * most))) };
+}
 let lanes = [],
   lanesFor = '';
 /** Two handovers of one step share a lane only when they don't cross. */
@@ -156,6 +163,7 @@ function plan() {
   lanesFor = k;
   lanes = STEPS.map(() => []);
   for (const l of hands) {
+    l.self = l.a.person === l.b.person;
     l.on = crew.includes(l.a.person) && crew.includes(l.b.person);
     if (!l.on || l.a.step !== l.b.step) continue;
     const at = [ROWS.indexOf(l.a.person), ROWS.indexOf(l.b.person)],
@@ -235,16 +243,19 @@ function layout() {
       0.4,
       weight.reduce((x, y) => x + y, 0),
     );
-  // Free rows only take room at the steps where they say something.
-  const told = rows.reduce((t, q) => t + clamp(STEPS.reduce((k, _, s) => k + (q.cells[s] ? vis[s] * clamp(1 - Math.abs(idx[s] - pos)) : 0), 0)), 0),
-    toolsH = lerp(told * (narrow ? 26 : 30), rows.length * (narrow ? 26 : flat ? 32 : 38), o),
-    space = bottom - top - headH - toolsH,
+  // Free rows only take room at the steps where they say something; from afar, all of them are there, closer when they are many.
+  const told = STEPS.reduce((k, _, s) => k + vis[s] * clamp(1 - Math.abs(idx[s] - pos)) * grid(s).lines, 0),
+    free = bottom - top - headH,
+    // The words of a path's own arrow hang under its ribbon: the rows leave them room.
+    hang = 14 * (1 - o) * STEPS.reduce((k, _, s) => k + (hands.some((l) => l.self && l.on && l.a.step === s) ? vis[s] * clamp(1 - Math.abs(idx[s] - pos)) : 0), 0),
+    toolsH = lerp(hang + told * (narrow ? 26 : 30), Math.min(rows.length * (narrow ? 26 : flat ? 32 : 38), free * (narrow ? 0.3 : 0.4)), o),
+    space = free - toolsH,
     wide = narrow ? 0.66 : 0.82,
     strip = (space * (1 - wide) - 14) * (narrow ? 0.52 : 0.62) >= 38 || total < 4,
     rowMax = narrow ? 104 : 128,
     rowsH = bare
       ? Math.min(total * (narrow ? 132 : 170), space - lerp(wants ? 122 : 100, narrow ? 112 : 66, o))
-      : Math.min(total * rowMax, space * lerp(0.42, lerp(0.58, strip ? wide : (space - 16) / space, o), clamp((total - 1.5) / 5.5))),
+      : Math.min(total * rowMax, space * lerp(0.42, lerp(0.58, strip ? wide : (space - (narrow || flat ? 16 : 40)) / space, o), clamp((total - 1.5) / 5.5))),
     room = space - rowsH - 14;
   const picH = bare ? 0 : narrow ? Math.min(room, (W - 44) * 0.84) : room,
     low = bare ? lerp((room - 70) * 0.35, narrow ? 104 : 56, o) : (room - picH) * 0.35;
@@ -284,7 +295,7 @@ function layout() {
     ry[p] = { y, h };
     y += h;
   }
-  return { flat, top, bottom, headH, picH, cols, idx, n, o, ry, picBottom: top + headH + low + picH, rowsH, toolsH };
+  return { flat, top, bottom, headH, picH, cols, idx, n, o, ry, picBottom: top + headH + low + picH, rowsH, toolsH, hang };
 }
 const mixc = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
 const css = (c, a = 1) => `rgba(${c.map(Math.round)},${a})`;
@@ -569,7 +580,15 @@ function draw(dt) {
       });
       if (tagged) {
         font(narrow ? 14 : 16, 500);
-        put(q.name, tx, mid + dy - t.ls.length * t.px * 0.58 - 10);
+        const ny = mid + dy - t.ls.length * t.px * 0.58 - 10;
+        put(q.name, tx, ny);
+        labels(marks[v.s][p], tx + g.measureText(q.name).width + 14, ny, v.x1 - bend - gutter - 8);
+      } else if (big1) {
+        // No line to spare for them: after the last words.
+        const last = t.ls.at(-1).at(-1);
+        font(t.px, 700);
+        const x = tx + last.x + (last.op ? last.w : g.measureText(last.t).width) + 14;
+        labels(marks[v.s][p], x, mid + v.dy - v.red / 2 + ((t.ls.length - 1) / 2) * t.px * 1.18, v.x1 - bend - gutter - 8);
       }
     });
     if (o > 0.05) {
@@ -647,6 +666,8 @@ function draw(dt) {
     alerts();
     phases(css(ink));
   }
+  // The free rows of a step may take turns too.
+  const rounds = started && o < 0.3 ? grid(step).turns : 1;
   pages = 1;
   // What hurts: the persona says it, beside the picture when there is room.
   const age = now - since;
@@ -657,7 +678,7 @@ function draw(dt) {
         ...crew.flatMap((p) => pains(step, p).map((text) => [p, text, true])),
         ...(wants ? crew.flatMap((p) => needs(step, p).map((text) => [p, text, false])) : []),
       ],
-      turn = Math.max(0, age - 0.75) / 3.2;
+      turn = turnOf();
     // One bubble at a time on a phone, two or three elsewhere; the next ones take turns.
     const fits = Math.floor((shot.h + 26) / (wants ? 83 : 72)),
       per = narrow || bare || (wants && !beside) ? 1 : clamp(fits, 1, beside || wants ? 3 : 2);
@@ -716,6 +737,7 @@ function draw(dt) {
       put(text, x + 10, by - 12.5);
     }
   }
+  pages = Math.max(pages, rounds);
   if (started) tools(css(ink));
   // The door to the flow detailing the step.
   hang();
@@ -785,10 +807,65 @@ function aim(o) {
   const p = crew.find((q) => y >= geo.ry[q].y && y < geo.ry[q].y + geo.ry[q].h);
   return p == null ? null : { p };
 }
+/** Tags, side by side as far as there is room; then how many are left. */
+function labels(all, x, y, end) {
+  if (!all.length) return;
+  const px = narrow ? 12 : 14,
+    h = px + 8,
+    base = g.globalAlpha,
+    ink = g.fillStyle;
+  font(px, 500);
+  const wide = (text) => g.measureText(text).width + 16;
+  for (let i = 0; i < all.length; i++) {
+    const left = all.length - i - 1;
+    let text = all[i];
+    if (x + wide(text) + (left ? wide(`+${left}`) + 5 : 0) > end) text = `+${left + 1}`;
+    const w = wide(text);
+    if (x + w > end) return;
+    g.globalAlpha = base * 0.62;
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.roundRect(x, y - h / 2, w, h, h / 2);
+    g.fill();
+    g.globalAlpha = base;
+    g.fillStyle = ink;
+    put(text, x + 8, y);
+    if (text !== all[i]) return;
+    x += w + 5;
+  }
+}
+/** The size of an arrow's words on their white tab. */
+function tab(text) {
+  const px = geo.o > 0.3 || narrow ? 14 : 16;
+  font(px, 500);
+  return [g.measureText(text).width + 22, narrow ? 26 : 30, px];
+}
+/** An arrow's words. The ground goes with the word, so that it lies over the ribbons' texts. */
+function sticker(text, left, y, alpha) {
+  const [, h, px] = tab(text);
+  g.globalAlpha = alpha;
+  g.fillStyle = '#14172a';
+  put(text, left + 11, y, `;z-index:1;background:#fff;border-radius:${h / 2}px;box-shadow:0 0 0 ${(h - px * 1.2) / 2}px #fff;padding:0 4px;margin-left:-4px`);
+}
+/** The words of an arrow from one step to another: on its line where it is in sight, clear of the others. */
+function wordsBetween(l, m, ya, yb, alpha, taken) {
+  if (alpha < 0.05) return;
+  const [full, h] = tab(l.label);
+  // Cut only when it is wider than the screen.
+  let text = l.label;
+  while (text.length > 4 && tab(text)[0] > W - 12) text = `${text.slice(0, -2).trimEnd()}…`;
+  const w = Math.min(full, W - 12),
+    left = clamp(m - w / 2, 6, W - w - 6);
+  let y = l.self ? ya + geo.ry[l.a.person].h / 2 + 2 : (ya + yb) / 2;
+  for (let n = 0; n < 6 && taken.some((q) => Math.abs(q[1] - y) < h + 2 && left < q[0] + q[2] && q[0] < left + w); n++) y += h + 3;
+  taken.push([left, y, w]);
+  sticker(text, left, y, alpha);
+}
 /** Handovers: a line from whoever acts to whoever takes over. */
 function handovers() {
   const { cols, o, ry } = geo,
-    age = now - since;
+    age = now - since,
+    taken = [];
   for (const l of [...hands].sort((x, y) => (x.lit ? 1 : 0) - (y.lit ? 1 : 0))) {
     if (!l.on) continue;
     l.lit = !!hot && (hot.p != null ? l.a.person === hot.p || l.b.person === hot.p : l.a.step === hot.s || l.b.step === hot.s);
@@ -799,7 +876,7 @@ function handovers() {
       B = ry[l.b.person],
       C = cols[s],
       E = cols[z],
-      f = Math.max(C.f, z === s ? 0 : E.f),
+      f = Math.max(C.f, z === s || l.self ? 0 : E.f),
       a = Math.min(vis[s], vis[z], row[l.a.person], row[l.b.person]) * Math.max(o * l.k, ease(f * 3 - 2));
     if (a < 0.03) continue;
     const bold = clamp((l.k - 0.5) * 2.5) * o;
@@ -817,8 +894,9 @@ function handovers() {
     g.strokeStyle = g.fillStyle = '#14172a';
     g.lineWidth = lw;
     g.lineCap = 'round';
-    let tip, dir;
-    if (z === s) {
+    let tip, dir, at;
+    if (l.self) at = (z > s ? C.x + C.w : C.x) - 0.5;
+    else if (z === s) {
       const y0 = ya + down * half(A) * 0.45,
         y1 = yb - down * half(B) * 0.5,
         y = lerp(y0, y1, t);
@@ -845,6 +923,12 @@ function handovers() {
       g.fill();
       tip = [x1, yb];
       dir = fw ? 0 : Math.PI;
+      at = m;
+    }
+    if (at != null && l.label) wordsBetween(l, at, ya, yb, a * (o < 0.3 ? 1 - o * 3 : bold), taken);
+    if (l.self) {
+      g.globalAlpha = 1;
+      continue;
     }
     const k = r * 1.9;
     g.save();
@@ -858,24 +942,8 @@ function handovers() {
     g.fill();
     g.restore();
     if (l.label && z === s && t === 1 && (o < 0.3 || bold > 0.6)) {
-      const px = o > 0.3 ? 14 : narrow ? 14 : 16,
-        h = narrow ? 26 : 30;
-      font(px, 500);
-      const w = g.measureText(l.label).width + 22,
-        y = down > 0 ? A.y + A.h : A.y,
-        left = clamp(x - w / 2 - (narrow ? w / 2 - 14 : 0), 6, W - w - 6);
-      g.globalAlpha = a * (o < 0.3 ? 1 - o * 3 : bold);
-      // The ground goes with the word, so that it lies over the ribbons' texts.
-      g.fillStyle = '#14172a';
-      put(
-        l.label,
-        left + 11,
-        y,
-        `;z-index:1;background:#fff;border-radius:${h / 2}px;box-shadow:0 0 0 ${(h - px * 1.2) / 2}px #fff;outline:${(h - px * 1.2) / 2}px solid #fff;padding:0 4px;margin-left:-4px`.replace(
-          /outline:[^;]+;/,
-          '',
-        ),
-      );
+      const w = tab(l.label)[0];
+      sticker(l.label, clamp(x - w / 2 - (narrow ? w / 2 - 14 : 0), 6, W - w - 6), down > 0 ? A.y + A.h : A.y, a * (o < 0.3 ? 1 - o * 3 : bold));
     }
     g.globalAlpha = 1;
   }
@@ -979,12 +1047,49 @@ function alerts() {
   }
 }
 /** Under the personas, the map's free rows: in full at the step; from afar, a cell per step. */
+const turnOf = () => Math.max(0, now - since - 0.75) / 3.2;
 function tools(color) {
   const { cols, o, ry, toolsH } = geo;
   if (!rows.length) return;
   const y0 = geo.picBottom + 14 + geo.rowsH,
     h = toolsH / rows.length;
   g.textAlign = 'left';
+  // At a step: its own rows, large.
+  cols.forEach((c, s) => {
+    if (vis[s] < 0.02 || c.f <= 0.02 || o >= 0.6 || c.x > W || c.x + c.w < 0) return;
+    const { all, across, lines, turns } = grid(s),
+      page = Math.floor(turnOf()) % turns,
+      per = across * lines,
+      px = narrow ? 14 : 17,
+      lh = narrow ? 26 : 30,
+      cw = (c.w - (narrow ? 16 : 32)) / across;
+    g.globalAlpha = vis[s] * clamp(c.f * 3 - 2) * clamp(1 - o * 2);
+    g.fillStyle = color;
+    font(px, 500);
+    const mark = turns > 1 ? msg('pageOf', { n: page + 1, total: turns }) : '',
+      markW = mark ? g.measureText(mark).width + 14 : 0,
+      yOf = (k) => y0 + geo.hang + k * lh + lh / 2 + 2;
+    const cut = (text, w) => {
+      let v = text;
+      while (v.length > 2 && g.measureText(v).width > w) v = `${v.slice(0, -2).trimEnd()}…`;
+      return v;
+    };
+    all.slice(page * per, page * per + per).forEach((q, i) => {
+      const col = i % across,
+        line = Math.floor(i / across),
+        x = c.x + (narrow ? 8 : 16) + col * cw,
+        room = cw - 14 - (col === across - 1 && line === lines - 1 ? markW : 0);
+      font(px, 700);
+      const t = q.title ? cut(msg('colon', { name: q.title }), room * 0.5) : '',
+        w = t ? g.measureText(`${t} `).width : 0;
+      put(t, x, yOf(line));
+      font(px, 500);
+      put(cut(q.cells[s], room - w), x + w, yOf(line));
+    });
+    if (mark) put(mark, c.x + c.w - (narrow ? 8 : 16) - markW + 14, yOf(lines - 1));
+  });
+  // From afar: every row, step by step.
+  const small = Math.min(12, h - 3);
   rows.forEach((q, i) => {
     const y = y0 + i * h + h / 2 + 2;
     let first = null;
@@ -993,30 +1098,16 @@ function tools(color) {
       first ??= c.x;
       const text = q.cells[s];
       if (!text || c.x > W || c.x + c.w < 0) return;
-      if (c.f > 0.02 && o < 0.6) {
-        const px = narrow ? 14 : 17;
-        g.globalAlpha = vis[s] * clamp(c.f * 3 - 2) * clamp(1 - o * 2);
-        g.fillStyle = color;
-        font(px, 700);
-        const t = msg('colon', { name: q.title }),
-          x = c.x + (narrow ? 8 : 16),
-          w = g.measureText(t).width;
-        put(t, x, y);
-        const f = fit(text, c.w - w - 24, px * 1.3, px, 11);
-        font(px, 500);
-        let v = text;
-        while (v.length > 4 && g.measureText(v).width > c.w - w - 24) v = `${v.slice(0, -2).trimEnd()}…`;
-        put(v, x + w, y);
-      }
       if (o > 0.1) {
         const w = Math.max(0.5, c.w - 4);
         g.globalAlpha = vis[s] * o;
         g.fillStyle = '#fff';
         g.beginPath();
-        g.roundRect(c.x + 2, y - h / 2 + 3, w, h - 6, Math.min(9, w / 3));
+        const gap = h < 26 ? 1 : 3;
+        g.roundRect(c.x + 2, y - h / 2 + gap, w, h - 2 * gap, Math.min(9, w / 3, h / 3));
         g.fill();
         g.fillStyle = '#14172a';
-        const f = w > 50 ? fit(text, w - 10, h - 6, 13, 11) : null;
+        const f = w > 50 && h >= 20 ? fit(text, w - 10, h - 6, 13, 11) : null;
         if (
           f &&
           f.ls.length * f.px * 1.16 <= h - 4 &&
@@ -1029,13 +1120,13 @@ function tools(color) {
           f.ls.forEach((l, k) => put(l, c.x + 7, y + (k - (f.ls.length - 1) / 2) * f.px * 1.16));
         } else {
           let v = text;
-          font(12, 500);
-          if (w > 50) {
+          font(small, 500);
+          if (w > 50 && small >= 9) {
             while (v.length > 4 && g.measureText(v).width > w - 10) v = `${v.slice(0, -2).trimEnd()}…`;
             put(v, c.x + 7, y);
           } else {
             g.beginPath();
-            g.arc(c.x + 2 + w / 2, y, 3, 0, 7);
+            g.arc(c.x + 2 + w / 2, y, Math.min(3, h / 5), 0, 7);
             g.fill();
           }
         }
@@ -1052,10 +1143,12 @@ function tools(color) {
     if (o > 0.5 && first != null) {
       g.globalAlpha = o;
       g.fillStyle = color;
-      let px = narrow ? 12 : 14;
+      let px = Math.min(narrow ? 12 : 14, h - 2);
       font(px, 700);
       while (px > 11 && g.measureText(q.title).width > first - 6) font(--px, 700);
-      if (g.measureText(q.title).width <= first) put(q.title, Math.max(2, first - g.measureText(q.title).width - (narrow ? 1 : 8)), y);
+      let v = q.title;
+      while (v.length > 2 && g.measureText(v).width > first - 4) v = `${v.slice(0, -2).trimEnd()}…`;
+      put(v, Math.max(2, first - g.measureText(v).width - (narrow ? 1 : 8)), y);
     }
   });
   g.globalAlpha = 1;

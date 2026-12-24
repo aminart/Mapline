@@ -241,6 +241,7 @@ ${button('loupe', '', named('search', 'searchKey'), SHAPES.search)}
 <p id="over"></p>
 <h1 id="ask"></h1>
 <p id="gist"></p>
+<p id="aim" hidden></p>
 <div id="maps" role="group" hidden></div>
 <div id="crew"></div>
 <div id="ways">${button('go', 'pill', '')}<p id="note"></p></div>

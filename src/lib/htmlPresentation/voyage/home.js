@@ -246,9 +246,9 @@ const heads = await Promise.all(P.map(headOf));
 function useMap(k) {
   mapAt = k;
   const m = MAPS[k];
-  ({ M, STEPS, ROWS, says, firsts, bits, hands, bare, stepIds } = m);
+  ({ M, STEPS, ROWS, says, firsts, bits, hands, bare, marks, stepIds } = m);
   N = STEPS.length;
-  rows = m.rows.slice(0, ROWS_MAX);
+  rows = m.rows;
   // Where to start from: whoever is at the most steps.
   const at = (p) => says.filter((of) => of[p]).length;
   BEST = ROWS.reduce((b, p) => (at(p) > at(b) ? p : b), ROWS[0] ?? 0);
@@ -317,6 +317,30 @@ function people() {
   );
   $('tous').hidden = ROWS.length < 2;
 }
+/** A text of a few lines at most; the button that unfolds it only shows when it is cut. */
+function folded(box, text) {
+  box.hidden = !text;
+  if (!text) return;
+  const p = h('p', { class: 'cut' }, text),
+    b = h(
+      'button',
+      {
+        type: 'button',
+        'aria-expanded': 'false',
+        onclick: (e) => {
+          e.stopPropagation();
+          const open = p.classList.toggle('cut');
+          b.textContent = msg(open ? 'readMore' : 'readLess');
+          b.setAttribute('aria-expanded', String(!open));
+        },
+      },
+      msg('readMore'),
+    );
+  box.replaceChildren(p, b);
+  new ResizeObserver(() => {
+    if (p.classList.contains('cut')) b.hidden = p.scrollHeight <= p.clientHeight + 2;
+  }).observe(p);
+}
 /** Over the title where we are, under it what there is; then the doors. */
 function welcome() {
   const flows = Object.keys(FLOWS),
@@ -331,6 +355,7 @@ function welcome() {
   ]
     .filter(Boolean)
     .join(' · ');
+  folded($('aim'), M?.objective && msg('objective', { text: flatText(M.objective) }));
   $('maps').hidden = MAPS.length < 2;
   $('maps').replaceChildren(
     ...MAPS.map((m, k) =>

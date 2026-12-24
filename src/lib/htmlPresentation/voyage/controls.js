@@ -32,9 +32,10 @@ function told() {
   const parts = [`${phaseOf(step)}, ${STEPS[step].title}`, sceneText(step)];
   for (const l of hands)
     if (l.a.step === step && crew.includes(l.a.person) && crew.includes(l.b.person))
-      parts.push(msg('handsOver', { a: P[l.a.person].name, b: P[l.b.person].name, label: l.label }).trim());
+      parts.push(l.a.person === l.b.person ? msg('colon', { name: P[l.a.person].name }) + l.label : msg('handsOver', { a: P[l.a.person].name, b: P[l.b.person].name, label: l.label }).trim());
   for (const p of crew) {
     if (says[step][p]) parts.push(msg('colon', { name: P[p].name }) + says[step][p]);
+    if (marks[step][p].length) parts.push(msg('taggedAs', { names: list(marks[step][p]) }));
     const name = says[step][p] ? '' : msg('colon', { name: P[p].name });
     for (const text of pains(step, p)) parts.push(name + msg('painIs', { text }));
     if (wants) for (const text of needs(step, p)) parts.push(name + msg('needIs', { text }));

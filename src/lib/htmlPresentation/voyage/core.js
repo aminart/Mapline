@@ -73,9 +73,13 @@ function readMap(m) {
     /** The free rows of the map (tools, channels…): one cell per step. */
     rows: M.rows.map((q) => ({ title: flatText(q.title), cells: Object.fromEntries(Object.entries(q.cells).map(([s, text]) => [s, flatText(text)])) })),
     /** Who hands over to whom. */
-    hands: M.links.map((l) => ({ a: cardAt.get(l.from), b: cardAt.get(l.to), label: l.label })).filter((l) => l.a && l.b && l.a.person !== l.b.person),
+    hands: M.links.map((l) => ({ a: cardAt.get(l.from), b: cardAt.get(l.to), label: flatText(l.label) }))
+      // From one step to the next of one's own path, the ribbon is the arrow: only its words are left to say.
+      .filter((l) => l.a && l.b && (l.a.person !== l.b.person || (l.label && l.a.step !== l.b.step))),
     /** Without a storyboard, steps have no picture: titles, ribbons and bubbles only. */
     bare: !STEPS.some((s) => s.scene?.img),
+    /** What each one's cards are tagged with, step by step. */
+    marks: cards.map((of) => of.map((c) => [...new Set(c.flatMap((q) => q.tags ?? []).map(flatText).filter(Boolean))])),
     stepIds: unique(STEPS.map((q) => q.title)),
   };
 }

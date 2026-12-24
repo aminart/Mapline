@@ -398,7 +398,11 @@ function drawFlow() {
             h('img', { src: c.img, alt: msg('screenOf', { name: c.text }), draggable: 'false' }),
           )
         : null;
-      const body = shot ?? (c.kind === 'choice' ? h('div', { class: 'dia' }, h('b', {}, c.text)) : h('div', { class: 'say2' }, c.text));
+      const tags = c.tags?.length ? pills(c.tags) : null;
+      const body = shot ?? (c.kind === 'choice' ? h('div', { class: 'stack' }, h('div', { class: 'dia' }, h('b', {}, c.text)), tags) : h('div', { class: 'say2' }, h('div', {}, c.text, tags)));
+      // What the flow is about stands over its first card.
+      const brief = !i && F.brief.trim() ? h('div', { class: 'meet brief' }) : null;
+      if (brief) folded(brief, F.brief.trim());
       const under = asks(id)
         ? h(
             'div',
@@ -432,7 +436,7 @@ function drawFlow() {
             p != null ? c.people.slice(0, 3).map(faceOf) : null,
             h('span', {}, p != null ? h('span', {}, list(c.people.map((v) => P[v].name))) : null, c.img || p != null ? c.text : c.kind === 'end' ? msg('endOfPath') : ''),
           );
-      e = h('div', { class: `col${asks(id) ? ' ask' : ''}`, 'data-id': id }, h('div', { class: 'pic' }, body), meeting(i), under);
+      e = h('div', { class: `col${asks(id) ? ' ask' : ''}`, 'data-id': id }, brief, shot ? tags : null, h('div', { class: 'pic' }, body), meeting(i), under);
       e.onclick = () => {
         if (spot !== i) {
           spot = i;

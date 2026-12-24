@@ -41,7 +41,7 @@ async function exportDynamic(page: Page, file: string, to: string) {
   const dialog = page.locator('dialog[open]');
   await dialog.locator('input[name=export-format][value=html]').check({ force: true });
   await dialog.getByRole('button', { name: 'Dynamique' }).click();
-  await expect(dialog).toContainText('Un voyage à travers la map');
+  await expect(dialog).toContainText('La map en parcours guidé');
   // What it will weigh is known before it is made.
   await expect(dialog).toContainText(/Poids du fichier : \d+ Ko/);
   await dialog.getByRole('textbox', { name: 'Sur-titre' }).fill('Restitution de recherche');
@@ -160,6 +160,49 @@ test('shows and counts every pain and need of a step, not only the first', async
     await expect(page.locator('#say')).toContainText(text);
     await expect(page.locator('#ink')).toContainText(text, { timeout: 16_000 });
   }
+  expect(wrong).toEqual([]);
+});
+
+test('leaves nothing of the project out: objective, briefs, tags, rows, arrow words, facts, links', async ({ page }, info) => {
+  const file = info.outputPath('tout.mapline');
+  await clinicFile(file);
+  const project = JSON.parse(await readFile(file, 'utf8'));
+  const { map } = project.docs[0];
+  map.activities['paul:s0-0'].tags = ['urgent'];
+  map.textRows = Array.from({ length: 8 }, (_, i) => ({ id: `row${i}`, title: `Ligne ${i + 1}`, cells: { s0: `Contenu ${i + 1}` } }));
+  map.links.push({ id: 'a2', from: 'paul0', to: 'ines1', label: 'le lendemain' }, { id: 'a3', from: 'paul0', to: 'paul1', label: 'après deux semaines' });
+  const { flow } = project.docs.find((d: { kind: string }) => d.kind === 'flow');
+  flow.brief = 'Du besoin au rendez-vous confirmé.';
+  flow.nodes[0].tags = ['à tester'];
+  project.docs.find((d: { id: string }) => d.id === 'sheet-paul').sheet.fields = [{ id: 'f1', label: 'Âge', value: '72 ans' }];
+  await writeFile(file, JSON.stringify(project));
+  const html = info.outputPath('tout.html');
+  await exportDynamic(page, file, html);
+  const wrong = await openAlone(page, html);
+
+  await expect(page.locator('#aim')).toContainText('Objectif : Soigner Paul au quotidien');
+  // Short enough: nothing to unfold.
+  await expect(page.locator('#aim button')).toBeHidden();
+  await page.locator('#flist button').first().click();
+  await expect(page.locator('#track .col.now')).toContainText('Du besoin au rendez-vous confirmé.');
+  await expect(page.locator('#track .col.now .tags')).toHaveText('à tester');
+  await page.keyboard.press('Escape');
+
+  await page.locator('#crew').getByRole('button', { name: /^Paul Garnier/ }).click();
+  await page.locator('#crew').getByRole('button', { name: /^Inès Bakri/ }).click();
+  await page.locator('#go').click();
+  const ink = page.locator('#ink');
+  for (const text of ['urgent', 'le lendemain', 'après deux semaines', 'Contenu 1', 'Contenu 6']) await expect(ink).toContainText(text);
+  // Eight rows: the last two take their turn.
+  await expect(ink).toContainText('Contenu 8', { timeout: 10_000 });
+  await page.locator('#all').click();
+  await expect(ink).toContainText('Ligne 8');
+
+  await page.locator('#spots').getByRole('button', { name: 'Fiche de Paul Garnier' }).press('Enter');
+  const sheet = page.locator('#who');
+  await expect(sheet).toContainText('Âge : 72 ans');
+  await expect(sheet).toContainText('Paul Garnier → Inès Bakri');
+  await expect(sheet.getByRole('img', { name: 'Lien moyen' }).first()).toBeVisible();
   expect(wrong).toEqual([]);
 });
 

@@ -165,14 +165,24 @@ function shelve() {
     });
     box.append(e);
   };
-  MAPS.forEach((m, k) =>
+  /** Back on the home page, on that map. */
+  const atHome = (k) => () => {
+    if (layer) leave();
+    if (started) $('home').click();
+    if (k !== mapAt) {
+      useMap(k);
+      refresh();
+    }
+  };
+  MAPS.forEach((m, k) => {
+    add(m.M.objective && msg('objective', { text: m.M.objective }), atHome(k), { where: m.M.name, kind: 'step' });
     m.STEPS.forEach((q, s) => {
       const at = { where: (MAPS.length > 1 ? `${m.M.name} · ` : '') + msg('stepName', { name: q.title }), kind: 'step', img: q.scene?.img };
       add([q.title, q.scene?.text].filter(Boolean).join('. '), () => visit(k, s), at);
       for (const p of m.ROWS) {
         const { needs = [], pains = [] } = m.M.needs[p]?.[s] ?? {},
           name = P[p].name;
-        if (m.says[s][p]) add(msg('colon', { name }) + m.says[s][p], () => visit(k, s, p), { ...at, who: p });
+        if (m.says[s][p]) add([msg('colon', { name }) + m.says[s][p], ...m.marks[s][p]].join(' · '), () => visit(k, s, p), { ...at, who: p });
         for (const text of pains) add(msg('painIs', { text }), () => visit(k, s, p), { ...at, who: p });
         for (const text of needs)
           add(
@@ -185,8 +195,19 @@ function shelve() {
           );
       }
       for (const v of m.rows) if (v.cells[s]) add(msg('colon', { name: v.title }) + v.cells[s], () => visit(k, s), at);
-    }),
-  );
+      for (const l of m.hands)
+        if (l.a.step === s && l.label)
+          add(
+            msg('colon', { name: [...new Set([P[l.a.person].name, P[l.b.person].name])].join(' → ') }) + l.label,
+            () => {
+              visit(k, s, l.a.person);
+              if (!crew.includes(l.b.person)) crew = order([...crew, l.b.person]);
+              refresh();
+            },
+            at,
+          );
+    });
+  });
   for (const q of SHEETS) {
     const open = () => openWho(q.person, W / 2, H / 2),
       at = { where: msg('sheetOf', { name: P[q.person].name }), kind: 'sheet', who: q.person };
@@ -195,16 +216,18 @@ function shelve() {
     for (const b of q.blocks)
       for (const text of b.view === 'text' ? b.text.split('\n') : b.items.map((i) => i.text)) if (text.trim()) add(msg('colon', { name: b.title }) + text, open, at);
   }
-  for (const [k, f] of Object.entries(FLOWS))
+  for (const [k, f] of Object.entries(FLOWS)) {
+    add(f.brief, () => openFlow(W / 2, H / 2, k), { where: msg('flowNamed', { name: f.name }), kind: 'flow' });
     for (const c of f.cards)
       add(
-        c.text,
+        [c.text, ...(c.tags ?? [])].join(' · '),
         () => {
           openFlow(W / 2, H / 2, k);
           reach(c.id);
         },
         { where: msg('flowNamed', { name: f.name }), kind: 'flow' },
       );
+  }
   tree.each((n, k) =>
     add(
       [n.name, n.note, ...n.extras].filter(Boolean).join('. '),

@@ -9,6 +9,23 @@ const pills = (all) =>
     { class: 'tags' },
     all.map((v) => h('i', {}, v)),
   );
+/** A link in words: what it is, who it goes from and to, and how strong it is. */
+const bond = (t) =>
+  h(
+    'span',
+    { class: 'bond' },
+    t.label.trim() ? h('span', {}, t.label.trim()) : null,
+    h(
+      'small',
+      {},
+      h(
+        'span',
+        { class: 'force', style: `--t:${t.color}`, role: 'img', 'aria-label': msg(`strength${t.strength}`), title: msg(`strength${t.strength}`) },
+        [1, 2, 3].map((n) => h('i', { class: n <= t.strength ? 'on' : '' })),
+      ),
+      [t.type, t.dir === 'none' ? '' : `${P[t.a].name} ${t.dir === 'both' ? '↔' : '→'} ${P[t.b].name}`].filter(Boolean).join(' · '),
+    ),
+  );
 /* Sheet and links: the persona introduces themselves, with those around them. */
 function openWho(p, x, y) {
   whoOpen = p;
@@ -27,10 +44,8 @@ function openWho(p, x, y) {
     if (t.a === t.b || (t.a !== p && t.b !== p)) continue;
     const o = t.a === p ? t.b : t.a,
       had = ties.find((v) => v.o === o);
-    if (had) {
-      had.type = [had.type, had.type ? t.type.toLowerCase() : t.type].filter(Boolean).join(', ');
-      had.label = [had.label, t.label].filter(Boolean).join('. ');
-    } else ties.push({ ...t, o });
+    if (had) had.all.push(t);
+    else ties.push({ o, all: [t] });
   }
   const long = lists.some((b) => b.view !== 'tags' && linesOf(b).length > 3) || bars.length;
   box.append(
@@ -41,7 +56,14 @@ function openWho(p, x, y) {
       h(
         'div',
         { class: 't' },
-        h('div', {}, h('h2', {}, q.name), h('div', { class: 'role' }, [q.role, ...fields.map((f) => f.value)].filter(Boolean).join(', '))),
+        h('div', {}, h('h2', {}, q.name), q.role ? h('div', { class: 'role' }, q.role) : null),
+        fields.length
+          ? h(
+              'p',
+              { class: 'facts' },
+              fields.map((f) => h('span', {}, f.label.trim() ? h('small', {}, msg('colon', { name: f.label.trim() })) : null, f.value)),
+            )
+          : null,
         said ? h('q', {}, said) : null,
         tags.length ? pills(tags) : null,
       ),
@@ -137,8 +159,8 @@ function openWho(p, x, y) {
                 'span',
                 {},
                 h('b', {}, P[o].name),
-                t.label || '',
-                h('small', {}, [t.type, !can ? msg('hisSheet') : inn ? '' : msg('takeAlong')].filter(Boolean).join(' · ')),
+                t.all.map(bond),
+                !can || !inn ? h('small', { class: 'way' }, msg(can ? 'takeAlong' : 'hisSheet')) : null,
               ),
             );
           }),
