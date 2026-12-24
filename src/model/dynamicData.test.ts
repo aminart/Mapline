@@ -21,7 +21,7 @@ const map: Blueprint = {
     { id: 's2', title: 'Venir', slots: ['c'] },
   ],
   personas: [
-    { id: 'lea', name: 'Léa', role: 'Patiente', color: 0 },
+    { id: 'lea', name: 'Léa', role: 'Patiente', color: 0, showNeeds: true },
     { id: 'paul', name: 'Paul', role: 'Secrétaire', color: 1 },
   ],
   activities: {
@@ -198,6 +198,24 @@ describe('dynamicData', () => {
 });
 
 describe('lightened', () => {
+  it('leaves out the needs and pains of a row hidden on the map', () => {
+    const p = project();
+    const m = p.docs[0];
+    if (m.kind !== 'mission-map') throw new Error('map');
+    m.map.personas = m.map.personas.map((x) => ({ ...x, showNeeds: false }));
+    expect((data(p).docs[0] as DynMap).needs).toEqual({});
+  });
+
+  it('holds only the personas of the documents exported', () => {
+    const p = project();
+    const secret: Blueprint = { ...map, personas: [{ id: 'sec', name: 'Secret', role: 'Confidentiel', color: 2 }], activities: {}, scenes: {}, links: [], textRows: [], needs: {} };
+    p.docs.push({ id: 'm2', kind: 'mission-map', name: 'Autre', map: secret });
+    expect(data(p, ['m', 'f']).people.map((x) => x.name)).toEqual(['Léa', 'Paul']);
+    expect(data(p, ['si']).people.map((x) => x.name)).toEqual(['Léa', 'Paul']);
+    expect(JSON.stringify(data(p, ['m', 'f', 'si']))).not.toContain('Secret');
+    expect(data(p, ['m2']).people.map((x) => x.name)).toEqual(['Secret']);
+  });
+
   it('makes every persona colour readable on the dark page', () => {
     for (const { color } of [...PERSONA_PALETTE, { color: '#000000' }, { color: '#191B20' }]) expect(contrast(lightened(color), DYNAMIC_BG)).toBeGreaterThanOrEqual(7);
     expect(lightened('#FFE08A')).toBe('#FFE08A');
