@@ -199,4 +199,21 @@ describe('persona links', () => {
     expect(pl.nearestPaletteColor('#C2410C')).toBe(1);
     expect(pl.nearestPaletteColor('#2050E0')).toBe(0);
   });
+
+  it('makes any persona of the page software or a system, where it is kept', () => {
+    const { project, page } = sample();
+    const infos = pl.projectPersonaInfos(project);
+    const secretary = infos.find((p) => p.name === 'Secrétaire')!;
+    const helper = infos.find((p) => p.name === 'Aidant')!;
+    let next = pl.setPersonaSystem(project, secretary.ref, true, page.id);
+    next = pl.setPersonaSystem(next, helper.ref, true, page.id);
+    const { links, id } = pl.addLocal(pageOf(next, page.id), 'Logiciel', '#2050E0');
+    next = { ...next, docs: next.docs.map((d) => (d.id === page.id && d.kind === 'persona-links' ? { ...d, links } : d)) };
+    next = pl.setPersonaSystem(next, { kind: 'local', id: pageOf(next, page.id).nodes.find((n) => n.id === id)!.ref.id }, true, page.id);
+    const shown = pl.pageInfos(next, pageOf(next, page.id));
+    expect(shown.filter((p) => p.system).map((p) => p.name)).toEqual(['Secrétaire', 'Aidant', 'Logiciel']);
+    // Kept in the file as `system: true`.
+    expect(serialize(next)).toContain('"system": true');
+    expect(pl.pageInfos(parse(serialize(next)), pageOf(next, page.id)).filter((p) => p.system)).toHaveLength(3);
+  });
 });

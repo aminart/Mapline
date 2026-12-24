@@ -17,7 +17,7 @@ export function PersonaPicks({ personas, picked, onToggle }: { personas: ReturnT
         const name = persona.name || t('doc.unnamed');
         return (
           <button key={persona.id} className={cls('persona-chip', on && 'is-on')} aria-pressed={on} title={on ? t('flow.removePersona', { name }) : t('flow.addPersona', { name })} onClick={() => onToggle(persona.id)}>
-            <span className="persona-chip-dot" style={{ background: personaAccent(persona.color, style).accent }}>
+            <span className={cls('persona-chip-dot', persona.system && 'avatar-system')} style={{ background: personaAccent(persona.color, style).accent }}>
               {photo ? <img src={photo} alt="" /> : name.charAt(0).toUpperCase()}
             </span>
             {name}

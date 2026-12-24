@@ -3,7 +3,7 @@
 
 import type { Blueprint, BoxStyle, Flow, FlowDoc, Id, MissionMapDoc, Persona, PersonaLinks, PersonaLinksDoc, PersonaSheet, PersonaSheetDoc, Project, ProjectDoc, Sitemap, SitemapDoc } from './types';
 import { dropLinksTo } from './sitemap';
-import { needsKey, setPersona, uid } from './ops';
+import { needsKey, setPersona, uid, withSystem } from './ops';
 
 export const PROJECT_VERSION = 2;
 
@@ -196,20 +196,20 @@ export function linkedPersona(project: Project, sheet: PersonaSheet): { persona:
  * The name, role and colour a sheet shows: its persona's while linked and
  * kept in sync, else its own.
  */
-export function sheetIdentity(project: Project, sheet: PersonaSheet): { name: string; role: string; color: number; style: BoxStyle | undefined; synced: boolean } {
+export function sheetIdentity(project: Project, sheet: PersonaSheet): { name: string; role: string; color: number; system: boolean; style: BoxStyle | undefined; synced: boolean } {
   const linked = sheet.sync ? linkedPersona(project, sheet) : undefined;
-  if (linked) return { name: linked.persona.name, role: linked.persona.role, color: linked.persona.color, style: linked.style, synced: true };
-  return { name: sheet.name, role: sheet.role, color: sheet.color, style: undefined, synced: false };
+  if (linked) return { name: linked.persona.name, role: linked.persona.role, color: linked.persona.color, system: !!linked.persona.system, style: linked.style, synced: true };
+  return { name: sheet.name, role: sheet.role, color: sheet.color, system: !!sheet.system, style: undefined, synced: false };
 }
 
 /**
  * Renames a sheet's persona. While linked and in sync the mission map
  * persona changes too; the sheet keeps a copy in case the link goes.
  */
-export function setSheetIdentity(project: Project, docId: Id, patch: { name?: string; role?: string }): Project {
+export function setSheetIdentity(project: Project, docId: Id, patch: { name?: string; role?: string; system?: boolean }): Project {
   const doc = sheetOf(project, docId);
   if (!doc) return project;
-  let next = updateSheet(project, docId, (s) => ({ ...s, ...patch }));
+  let next = updateSheet(project, docId, (s) => withSystem({ ...s, ...patch }));
   const linked = doc.sheet.sync ? linkedPersona(project, doc.sheet) : undefined;
   if (linked) next = updateMap(next, linked.mapDocId, (m) => setPersona(m, linked.persona.id, patch));
   return next;
@@ -221,7 +221,7 @@ export function setSheetSync(project: Project, docId: Id, sync: boolean): Projec
   if (!doc || doc.sheet.sync === sync) return project;
   const linked = linkedPersona(project, doc.sheet);
   return updateSheet(project, docId, (s) =>
-    linked ? { ...s, sync, name: linked.persona.name, role: linked.persona.role, color: linked.persona.color } : { ...s, sync },
+    linked ? withSystem({ ...s, sync, name: linked.persona.name, role: linked.persona.role, color: linked.persona.color, system: linked.persona.system }) : { ...s, sync },
   );
 }
 

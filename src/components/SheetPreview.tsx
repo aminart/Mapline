@@ -8,6 +8,7 @@ import { personaAccent, tagColor } from '../model/theme';
 import type { SheetBlock } from '../model/types';
 import { CloseIcon } from './Icons';
 import { shown } from '../lib/shownColor';
+import { cls } from './cls';
 
 /** A persona's sheet, summed up beside the mission map. */
 export function SheetPreview() {
@@ -35,7 +36,7 @@ export function SheetPreview() {
         </button>
       </div>
       <div className="sheet-preview-id">
-        <span className="sheet-preview-avatar" style={{ background: accent, color: onAccent }}>
+        <span className={cls('sheet-preview-avatar', identity.system && 'avatar-system')} style={{ background: accent, color: onAccent }}>
           {sheet.photo ? <img src={sheet.photo} alt="" /> : (identity.name || '?').charAt(0).toUpperCase()}
         </span>
         <div>

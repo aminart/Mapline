@@ -75,7 +75,7 @@ export function boardShapes(board: HTMLElement): Shape[] {
 
     if (el instanceof HTMLImageElement) {
       const data = imageData(el);
-      const radius = parseFloat(style.borderTopLeftRadius) || 0;
+      const radius = radiusPx(style.borderTopLeftRadius, r.w, r.h);
       if (data) shapes.push({ kind: 'image', ...r, data, round: radius >= Math.min(r.w, r.h) / 2 - 1 || isRound(el.parentElement) });
       return;
     }
@@ -140,9 +140,15 @@ function diamondOf(el: HTMLElement, r: { x: number; y: number; w: number; h: num
   shapes.push({ kind: 'box', ...r, fill: parseColor(style.fill), line: line && { color: line, width: 1.25, dash: false }, radius: 0, ellipse: false, diamond: true });
 }
 
+/** A corner radius in pixels; a percentage counts against the box's smaller side (the rounded square of software). */
+export function radiusPx(value: string, w: number, h: number): number {
+  const n = parseFloat(value) || 0;
+  return value.trim().endsWith('%') ? (n / 100) * Math.min(w, h) : n;
+}
+
 const isRound = (el: HTMLElement | null) => {
   if (!el) return false;
-  const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+  const radius = radiusPx(getComputedStyle(el).borderTopLeftRadius, el.offsetWidth, el.offsetHeight);
   return radius >= Math.min(el.offsetWidth, el.offsetHeight) / 2 - 1;
 };
 
@@ -156,7 +162,7 @@ function boxOf(style: CSSStyleDeclaration, r: { x: number; y: number; w: number;
     dash: /dash|dot/.test(style.getPropertyValue(`border-${side.toLowerCase()}-style`)),
   }));
   const shown = sides.filter((s) => s.width > 0 && s.color);
-  const radius = Math.min(parseFloat(style.borderTopLeftRadius) || 0, Math.min(r.w, r.h) / 2);
+  const radius = Math.min(radiusPx(style.borderTopLeftRadius, r.w, r.h), Math.min(r.w, r.h) / 2);
   const ellipse = radius >= Math.min(r.w, r.h) / 2 - 0.5 && Math.abs(r.w - r.h) < 1;
   // One border all round becomes the outline; otherwise each side is a thin bar.
   const thinnest = Math.min(...sides.map((s) => s.width));

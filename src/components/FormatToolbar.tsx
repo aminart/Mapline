@@ -10,7 +10,7 @@ import { useEffect, useRef } from 'react';
 import { CloseIcon, TagIcon } from './Icons';
 import { cls } from './cls';
 import { TargetButton } from './StateBar';
-import { ArrowControls, ColorMenu, KindMenu, ResetButton, StoryboardToggle, TextStyleControls, ToolModes } from './ToolControls';
+import { ArrowControls, ColorMenu, KindMenu, ResetButton, SelectMenu, StoryboardToggle, TextStyleControls, ToolModes } from './ToolControls';
 import { shown } from '../lib/shownColor';
 
 export function FormatToolbar() {
@@ -178,6 +178,13 @@ function StyleControls() {
     const id = s.sel.slice('persona:'.length);
     return activeMap(s).personas.find((p) => p.id === id)?.color;
   });
+  // A person or a piece of software: a round or a square avatar.
+  const personaNature = useStore((s) => {
+    if (!s.sel?.startsWith('persona:')) return undefined;
+    const id = s.sel.slice('persona:'.length);
+    const p = activeMap(s).personas.find((x) => x.id === id);
+    return p ? (p.system ? 'system' : 'person') : undefined;
+  });
   const apply = useStore((s) => s.apply);
   const cardKey = useStore((s) => (s.sel?.startsWith('act:') ? ops.activityKeyOf(activeMap(s), s.sel.slice('act:'.length)) : undefined));
   // Several boxes picked together are styled together, like the last one picked.
@@ -204,6 +211,16 @@ function StyleControls() {
   return (
     <div className="tool-group">
       <span className="tool-kind">{picked > 1 ? t('tool.picked', { n: picked }) : t(cardKind === 'choice' ? 'flow.kind.choice' : `kind.${kind}`)}</span>
+      {personaNature && (
+        <SelectMenu
+          label={t('persona.nature')}
+          value={personaNature}
+          options={(['person', 'system'] as const).map((k) => ({ key: k, label: t(`persona.nature.${k}`) }))}
+          onPick={(k) =>
+            apply((d) => keys().reduce((m, key) => (key.startsWith('persona:') ? ops.setPersona(m, key.slice('persona:'.length), { system: k === 'system' }) : m), d))
+          }
+        />
+      )}
       {cardKey && cardKind && (
         <KindMenu
           value={cardKind}

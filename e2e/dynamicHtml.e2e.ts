@@ -26,6 +26,7 @@ async function clinicFile(path: string) {
     { id: 'l4', from: 'b', to: 'z' },
     { id: 'l5', from: 'c', to: 'z' },
   ];
+  project.docs[0].map.personas.find((p: { name: string }) => p.name === 'Paul Garnier').system = true;
   project.docs[0].map.links = [{ id: 'a1', from: 'ines1', to: 'paul1', label: 'Rappel' }];
   await writeFile(path, JSON.stringify(project));
 }
@@ -76,6 +77,8 @@ test('exports a journey through the map, without the app or a network', async ({
   await expect(page.locator('#over')).toContainText('Remboursement');
   await page.locator('#maps').getByRole('button').first().click();
 
+  // Software or a system has a rounded square, a person a circle.
+  await expect(page.locator('#crew .face.sys')).toHaveCount(1);
   // One persona's path, step by step, then whole. Words are real ones, over the canvas.
   await page.locator('#crew').getByRole('button', { name: /^Paul Garnier/ }).click();
   await page.locator('#go').click();

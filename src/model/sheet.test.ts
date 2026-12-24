@@ -123,6 +123,23 @@ describe('sheets in a project', () => {
     expect(sheetIdentity(next, sheetOf(next, sheetId)!.sheet).name).toBe('Client');
   });
 
+  it('makes a persona software or a system from its sheet, in sync with its map', () => {
+    const { project, mapId, sheetId } = withSheet();
+    const sys = setSheetIdentity(project, sheetId, { system: true });
+    expect(missionMapOf(sys, mapId)!.map.personas[0].system).toBe(true);
+    expect(sheetIdentity(sys, sheetOf(sys, sheetId)!.sheet).system).toBe(true);
+    // Back to a person: the key leaves the file rather than staying false.
+    const back = setSheetIdentity(sys, sheetId, { system: false });
+    expect('system' in missionMapOf(back, mapId)!.map.personas[0]).toBe(false);
+    expect('system' in sheetOf(back, sheetId)!.sheet).toBe(false);
+    // Sync off: the sheet starts from its persona's nature, then goes its own way.
+    const off = setSheetSync(sys, sheetId, false);
+    expect(sheetOf(off, sheetId)!.sheet.system).toBe(true);
+    const own = setSheetIdentity(off, sheetId, { system: false });
+    expect(missionMapOf(own, mapId)!.map.personas[0].system).toBe(true);
+    expect(sheetIdentity(own, sheetOf(own, sheetId)!.sheet).system).toBe(false);
+  });
+
   it('goes its own way once sync is off, or once the persona is gone', () => {
     const { project, mapId, sheetId, persona } = withSheet();
     const off = setSheetSync(project, sheetId, false);

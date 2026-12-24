@@ -265,6 +265,9 @@ const fr = {
   'kind.step': 'Étape',
   'kind.scene': 'Storyboard',
   'kind.persona': 'Persona',
+  'persona.nature': 'Type de persona',
+  'persona.nature.person': 'Personne',
+  'persona.nature.system': 'Logiciel ou système',
   'kind.act': 'Activité',
   'kind.info': 'Infos complémentaires',
 
@@ -1288,6 +1291,9 @@ const en: Record<MessageKey, string> = {
   'kind.step': 'Step',
   'kind.scene': 'Storyboard',
   'kind.persona': 'Persona',
+  'persona.nature': 'Persona type',
+  'persona.nature.person': 'Person',
+  'persona.nature.system': 'Software or system',
   'kind.act': 'Activity',
   'kind.info': 'Additional info',
 

@@ -87,7 +87,7 @@ function NodeControls({ flow, id }: { flow: Flow; id: string }) {
                   .filter((p) => !!p)
                   .slice(0, 3)
                   .map(({ persona, style, photo }) => (
-                    <span key={persona.id} className="persona-chip-dot" style={{ background: personaAccent(persona.color, style).accent }}>
+                    <span key={persona.id} className={cls('persona-chip-dot', persona.system && 'avatar-system')} style={{ background: personaAccent(persona.color, style).accent }}>
                       {photo ? <img src={photo} alt="" /> : (persona.name || t('doc.unnamed')).charAt(0).toUpperCase()}
                     </span>
                   ))}

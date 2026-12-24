@@ -27,6 +27,8 @@ export interface DynPerson {
   initials: string;
   color: string;
   photo?: string;
+  /** Software or a system rather than a person: a rounded square. */
+  system?: true;
 }
 
 export interface DynScene {
@@ -188,11 +190,11 @@ export function dynamicData(project: Project, docIds: Id[], opts: { title: strin
 
   const people: DynPerson[] = [];
   const personAt = new Map<Id, number>();
-  const addPerson = (id: Id, p: { name: string; role: string; color: string; photo: string | null }) => {
+  const addPerson = (id: Id, p: { name: string; role: string; color: string; photo: string | null; system: boolean }) => {
     const name = p.name.trim() || opts.unnamed;
     const photo = picture(p.photo);
     personAt.set(id, people.length);
-    people.push({ name, role: p.role.trim(), initials: initials(name), color: toldApart(lightened(p.color), people.map((q) => q.color)), ...(photo ? { photo } : {}) });
+    people.push({ name, role: p.role.trim(), initials: initials(name), color: toldApart(lightened(p.color), people.map((q) => q.color)), ...(photo ? { photo } : {}), ...(p.system ? { system: true as const } : {}) });
   };
   for (const p of sitemapPersonas(project)) addPerson(p.id, p);
   const indexes = (ids: Id[] | undefined) => (ids ?? []).flatMap((id) => personAt.get(id) ?? []);
@@ -310,7 +312,7 @@ export function dynamicData(project: Project, docIds: Id[], opts: { title: strin
     const sheet: PersonaSheet = doc.sheet;
     const who = linkedPersona(project, sheet)?.persona.id ?? doc.id;
     const identity = sheetIdentity(project, sheet);
-    if (!personAt.has(who)) addPerson(who, { name: identity.name, role: identity.role, color: personaAccent(identity.color, identity.style).accent, photo: sheet.photo });
+    if (!personAt.has(who)) addPerson(who, { name: identity.name, role: identity.role, color: personaAccent(identity.color, identity.style).accent, photo: sheet.photo, system: identity.system });
     return {
       kind: 'sheet',
       name: opts.label(doc),
