@@ -198,11 +198,37 @@ function keep() {
     ? null
     : `avec=${crew.length === ROWS.length ? 'tous' : crew.map((p) => whoIds[p]).join(',')}&etape=${stepIds[step]}${whole ? '&vue=entiere' : ''}${chosen().map((v) => `&${v}`).join('')}`;
   try {
-    if (kept) localStorage.setItem(shelf, kept);
+    if (kept) localStorage.setItem(shelf, shelved(kept));
     else localStorage.removeItem(shelf);
   } catch {
     /* same */
   }
+}
+/**
+ * The browser keeps no name: other pages opened from this computer may read
+ * what it keeps. The place goes in it by numbers, under a key that is a
+ * fingerprint of the project and the map.
+ */
+function shelfOf(title, map) {
+  let h = 0x811c9dc5;
+  for (const c of `${title}\n${map}`) h = Math.imul(h ^ c.codePointAt(0), 0x01000193) >>> 0;
+  return `mapline:${h.toString(36)}`;
+}
+/** The place as kept by the browser: personas and step by their numbers. */
+function shelved(text) {
+  const q = asked(text),
+    who = q.get('avec');
+  if (who && who !== 'tous') q.set('avec', who.split(',').map((v) => whoIds.indexOf(v)).filter((i) => i >= 0).join(','));
+  if (q.has('etape')) q.set('etape', String(stepIds.indexOf(q.get('etape'))));
+  return [...q].map(([k, v]) => `${k}=${v}`).join('&');
+}
+/** Back from the numbers the browser kept to the names of the address. */
+function unshelved(text) {
+  const q = asked(text),
+    who = q.get('avec');
+  if (who && who !== 'tous') q.set('avec', who.split(',').map((v) => whoIds[+v]).filter(Boolean).join(','));
+  if (q.has('etape')) q.set('etape', stepIds[+q.get('etape')] ?? '');
+  return [...q].map(([k, v]) => `${k}=${v}`).join('&');
 }
 /** What was turned on or off, for the address. */
 const chosen = () => [wants && 'besoins=oui', !aches && 'irritants=non', !lined && 'lignes=non'].filter(Boolean);

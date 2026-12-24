@@ -95,6 +95,14 @@ test('exports a journey through the map, without the app or a network', async ({
   await expect(page).toHaveURL(/avec=paul-garnier.*vue=entiere/);
   await page.reload();
   await expect(page.locator('#ink')).toContainText('Le chemin de Paul Garnier');
+  // The browser keeps the place by numbers, under a key without names: other local pages may read it.
+  const kept = await page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
+  expect(kept).toMatch(/mapline:/);
+  expect(kept).not.toMatch(/paul|garnier|clinique|voyage:/i);
+  // And the home page offers to go back there.
+  await page.locator('#home').click();
+  await page.locator('#again').click();
+  await expect(page.locator('#ink')).toContainText('Le chemin de Paul Garnier');
 
   // A persona's sheet, from their face on the ribbon.
   await page.locator('#spots').getByRole('button', { name: 'Fiche de Paul Garnier' }).press('Enter');
@@ -144,7 +152,10 @@ test('shows and counts every pain and need of a step, not only the first', async
   await clinicFile(file);
   const project = JSON.parse(await readFile(file, 'utf8'));
   const { map } = project.docs[0];
-  const paul = map.personas.find((p: { name: string }) => p.name === 'Paul Garnier').id;
+  const paulRow = map.personas.find((p: { name: string }) => p.name === 'Paul Garnier');
+  const paul = paulRow.id;
+  // Shown on the map: a hidden row stays in the app.
+  paulRow.showNeeds = true;
   // The last step: Paul does nothing there, but something hurts.
   const [first, last] = [map.steps[0].id, map.steps.at(-1).id];
   map.needs = { [`${paul}:${first}`]: { needs: 'Besoin un\nBesoin deux', pains: 'Trop long\nTrop cher\nTrop loin\nTrop tard' }, [`${paul}:${last}`]: { needs: '', pains: 'Aucune nouvelle' } };
