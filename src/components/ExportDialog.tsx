@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useRef, useState } from 'react';
-import { activeFlow, useMap, useStore, useT } from '../store';
+import { activeFlow, activeMap, useMap, useStore, useT } from '../store';
 import { cardsWithShots } from '../model/flowShots';
 import { copyBoard, docLabel, exportBoard, renderDynamicHtml, type ExportOptions } from '../actions';
 import type { ExportFormat } from '../lib/exportFormats';
 import type { PdfLayout } from '../lib/exportPdf';
 import { collectNotes } from '../model/ops';
 import { findDoc } from '../model/project';
+import { followed } from '../model/mapPersonas';
 import { exportCheck, type CheckItem } from '../model/exportCheck';
 import type { MessageKey } from '../i18n';
 import { cls } from './cls';
@@ -60,6 +61,12 @@ export function ExportDialog() {
   const shotCount = useStore((s) => {
     const flow = findDoc(s.project, s.docId)?.kind === 'flow' ? activeFlow(s) : undefined;
     return flow ? cardsWithShots(flow).length : 0;
+  });
+  // The map is followed as a persona: exported so too.
+  const followedName = useStore((s) => {
+    const map = activeMap(s);
+    const as = followed(map, s.mapAs);
+    return as ? map.personas.find((p) => p.id === as)?.name || t('doc.unnamed') : null;
   });
   const ref = useRef<HTMLDialogElement>(null);
   const [opts, setOpts] = useState<ExportOptions>(loadOptions);
@@ -207,6 +214,7 @@ export function ExportDialog() {
           </fieldset>
         )}
         {isOpen && shown.format === 'html' && !htmlEmpty && <ExportCheck docIds={docCount > 1 && !htmlAll ? picked : project.docs.map((d) => d.id)} />}
+        {followedName && isImage && !isDynamic && <p className="hint export-followed">{t('map.as.export', { name: followedName })}</p>}
         {isImage && (
           <div className="export-options">
             {!(shown.format === 'pptx' && opts.slideMode === 'edit') && !isDynamic && (

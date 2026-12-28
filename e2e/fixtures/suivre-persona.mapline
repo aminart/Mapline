@@ -1,0 +1,287 @@
+{
+ "version": 2,
+ "title": "Clinique du Parc",
+ "docs": [
+  {
+   "id": "map1",
+   "kind": "mission-map",
+   "name": "Parcours patient",
+   "map": {
+    "objective": "Une consultation sans attente",
+    "phases": [
+     {
+      "id": "p1",
+      "title": "Avant",
+      "span": 2
+     },
+     {
+      "id": "p2",
+      "title": "Pendant",
+      "span": 2
+     },
+     {
+      "id": "p3",
+      "title": "Après",
+      "span": 2
+     },
+     {
+      "id": "p4",
+      "title": "Gestion",
+      "span": 1
+     }
+    ],
+    "steps": [
+     {
+      "id": "s0",
+      "title": "Cherche un créneau",
+      "slots": [
+       "s0-0"
+      ]
+     },
+     {
+      "id": "s1",
+      "title": "Prend rendez-vous",
+      "slots": [
+       "s1-0"
+      ]
+     },
+     {
+      "id": "s2",
+      "title": "Vient à la clinique",
+      "slots": [
+       "s2-0"
+      ]
+     },
+     {
+      "id": "s3",
+      "title": "Consultation",
+      "slots": [
+       "s3-0"
+      ]
+     },
+     {
+      "id": "s4",
+      "title": "Suivi",
+      "slots": [
+       "s4-0"
+      ]
+     },
+     {
+      "id": "s5",
+      "title": "Va à la pharmacie",
+      "slots": [
+       "s5-0"
+      ]
+     },
+     {
+      "id": "s6",
+      "title": "Facturation",
+      "slots": [
+       "s6-0",
+       "s6-1"
+      ]
+     }
+    ],
+    "personas": [
+     {
+      "id": "pat",
+      "name": "Patiente",
+      "role": "Prend RDV en ligne",
+      "color": 0,
+      "showNeeds": true
+     },
+     {
+      "id": "sec",
+      "name": "Secrétariat",
+      "role": "Accueil et planning",
+      "color": 1
+     },
+     {
+      "id": "log",
+      "name": "Agenda en ligne",
+      "role": "Logiciel de rendez-vous",
+      "color": 3,
+      "system": true
+     },
+     {
+      "id": "med",
+      "name": "Dr Morel",
+      "role": "Médecin généraliste",
+      "color": 2
+     },
+     {
+      "id": "pha",
+      "name": "Pharmacie",
+      "role": "Officine du quartier",
+      "color": 5
+     },
+     {
+      "id": "cpt",
+      "name": "Comptabilité",
+      "role": "Cabinet comptable",
+      "color": 4
+     }
+    ],
+    "activities": {
+     "pat:s0-0": {
+      "id": "pat0",
+      "text": "Compare les dispos en ligne",
+      "tags": [
+       "irritant"
+      ]
+     },
+     "pat:s1-0": {
+      "id": "pat1",
+      "text": "Réserve sur le site"
+     },
+     "pat:s2-0": {
+      "id": "pat2",
+      "text": "Cherche où se garer",
+      "tags": [
+       "irritant"
+      ]
+     },
+     "pat:s3-0": {
+      "id": "pat3",
+      "text": "Explique ses symptômes"
+     },
+     "pat:s4-0": {
+      "id": "pat4",
+      "text": "Reçoit l’ordonnance"
+     },
+     "pat:s5-0": {
+      "id": "pat5",
+      "text": "Retire ses médicaments"
+     },
+     "sec:s1-0": {
+      "id": "sec1",
+      "text": "Valide le créneau",
+      "note": "Sous 24 h"
+     },
+     "sec:s2-0": {
+      "id": "sec2",
+      "text": "Accueille et vérifie la carte Vitale"
+     },
+     "sec:s6-0": {
+      "id": "sec6",
+      "text": "Envoie la facture à la mutuelle"
+     },
+     "log:s0-0": {
+      "id": "log0",
+      "text": "Affiche les créneaux libres"
+     },
+     "log:s1-0": {
+      "id": "log1",
+      "text": "Envoie la confirmation SMS"
+     },
+     "log:s6-0": {
+      "id": "log6",
+      "text": "Télétransmet la feuille de soins"
+     },
+     "med:s2-0": {
+      "id": "med2",
+      "text": "Consulte le dossier"
+     },
+     "med:s3-0": {
+      "id": "med3",
+      "text": "Examine et pose un diagnostic"
+     },
+     "med:s4-0": {
+      "id": "med4",
+      "text": "Rédige l’ordonnance"
+     },
+     "pha:s5-0": {
+      "id": "pha5",
+      "text": "Délivre les médicaments"
+     },
+     "cpt:s6-0": {
+      "id": "cpt6",
+      "text": "Rapproche les paiements",
+      "note": "Voir avec le cabinet"
+     },
+     "sec:s1-0:b": {
+      "id": "sec1b",
+      "text": "Propose une autre date"
+     }
+    },
+    "scenes": {},
+    "links": [
+     {
+      "id": "l0",
+      "from": "log0",
+      "to": "pat0"
+     },
+     {
+      "id": "l1",
+      "from": "pat1",
+      "to": "sec1"
+     },
+     {
+      "id": "l2",
+      "from": "sec1",
+      "to": "log1"
+     },
+     {
+      "id": "l3",
+      "from": "pat2",
+      "to": "sec2"
+     },
+     {
+      "id": "l4",
+      "from": "sec2",
+      "to": "med2"
+     },
+     {
+      "id": "l5",
+      "from": "med2",
+      "to": "med3"
+     },
+     {
+      "id": "l6",
+      "from": "med4",
+      "to": "pat4"
+     },
+     {
+      "id": "l7",
+      "from": "pat5",
+      "to": "pha5"
+     },
+     {
+      "id": "l8",
+      "from": "sec6",
+      "to": "log6"
+     },
+     {
+      "id": "l9",
+      "from": "log6",
+      "to": "cpt6"
+     }
+    ],
+    "dividers": [
+     {
+      "id": "d1",
+      "after": "pat",
+      "label": "Ligne de visibilité"
+     }
+    ],
+    "tagColors": {},
+    "styles": {},
+    "storyboard": false,
+    "textRows": [],
+    "needs": {
+     "pat:s0": {
+      "needs": "Voir les créneaux du jour",
+      "pains": "Trop de clics"
+     },
+     "pat:s1": {
+      "pains": "Formulaire trop long"
+     },
+     "pat:s3": {
+      "needs": "Être écoutée",
+      "pains": "Retard non annoncé"
+     }
+    }
+   }
+  }
+ ]
+}

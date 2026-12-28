@@ -109,7 +109,7 @@ export function planPhasePdfPages(layout: BoardLayout, page: { w: number; h: num
   const groups = layout.phases
     .map((ph, index) => {
       const inside = steps.map((s, i) => ({ i, mid: (s.left + s.right) / 2 })).filter((s) => s.mid >= ph.left && s.mid <= ph.right);
-      return { index, title: ph.title, from: inside[0]?.i, to: inside[inside.length - 1]?.i };
+      return { index: ph.n ?? index, title: ph.title, from: inside[0]?.i, to: inside[inside.length - 1]?.i };
     })
     .filter((g): g is { index: number; title: string; from: number; to: number } => g.from !== undefined);
   if (groups.length === 0) groups.push({ index: -1, title: '', from: 0, to: steps.length - 1 });
@@ -146,7 +146,7 @@ export function planPhasePages(layout: BoardLayout): PhasePage[] {
     x0: ph.left - PAD,
     x1: ph.right + PAD,
     top: Math.max(0, ph.top - 2 * PAD),
-    index,
+    index: ph.n ?? index,
     title: ph.title,
   }));
 }

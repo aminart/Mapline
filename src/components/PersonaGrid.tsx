@@ -8,7 +8,7 @@ import * as ops from '../model/ops';
 import type { Divider, Id, Persona } from '../model/types';
 import { CHOICE_STYLE, LINK_COLORS, LINK_DASH, personaAccent } from '../model/theme';
 import { useBox } from './useBox';
-import { CloseIcon, DiamondIcon, GripIcon, LineAboveIcon, LineIcon, NeedsIcon, PersonIcon, PlusIcon, SplitIcon } from './Icons';
+import { CloseIcon, DiamondIcon, EyeIcon, GripIcon, LineAboveIcon, LineIcon, NeedsIcon, PersonIcon, PlusIcon, SplitIcon } from './Icons';
 import { NoteButton, TagRow, TagSuggestions as TagList } from './CardExtras';
 import { sheetFor, sheetIdentity } from '../model/project';
 import { personaLinks } from '../model/links';
@@ -24,6 +24,7 @@ import { cellKey, restoreActivity } from '../model/states';
 import { BeforeText, ChangeTag, RemovedCard } from './ChangeMarks';
 import { shown } from '../lib/shownColor';
 import { NeedsRow } from './NeedsRow';
+import { FoldedCell, useFollow } from './MapFollow';
 
 export function PersonaGrid() {
   const personas = useMap((m) => m.personas);
@@ -31,14 +32,16 @@ export function PersonaGrid() {
   // A state ref, so the arrows layer re-measures once the container exists.
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const top = dividers.find((d) => d.after === ops.DIVIDER_TOP);
+  const follow = useFollow();
   return (
     <div className="persona-grid" ref={setContainer}>
       {top && personas.length > 0 && <DividerRow key={top.id} divider={top} />}
       {personas.map((p, i) => {
         const divider = dividers.find((d) => d.after === p.id);
+        const hidden = follow?.hide && follow.as !== p.id;
         return [
-          <PersonaRow key={p.id} persona={p} index={i} hasDivider={!!divider} canAddAbove={i === 0 && !top} />,
-          p.showNeeds && <NeedsRow key={`needs:${p.id}`} persona={p} />,
+          (!hidden || follow.others.has(p.id)) && <PersonaRow key={p.id} persona={p} index={i} hasDivider={!!divider} canAddAbove={i === 0 && !top} />,
+          p.showNeeds && !hidden && <NeedsRow key={`needs:${p.id}`} persona={p} />,
           divider && <DividerRow key={divider.id} divider={divider} />,
         ];
       })}
@@ -69,8 +72,12 @@ function PersonaRow(props: { persona: Persona; index: number; hasDivider: boolea
   const setSheetPreview = useStore((s) => s.setSheetPreview);
   const setNewSheet = useStore((s) => s.setNewSheet);
   const name = persona.name || t('doc.unnamed');
+  const follow = useFollow();
+  const setMapAs = useStore((s) => s.setMapAs);
+  const mine = follow?.as === persona.id;
+  const followLabel = t(mine ? 'map.as.unfollow' : 'sitemap.as.seeAs', { name });
   return (
-    <div ref={rowRef} className={cls('grid-row persona-row', dividerDrop.over && 'is-divider-target')} {...dividerDrop.props}>
+    <div ref={rowRef} className={cls('grid-row persona-row', dividerDrop.over && 'is-divider-target', follow && !follow.hide && !mine && 'is-other', follow?.others.has(persona.id) && 'has-relay')} {...dividerDrop.props}>
       <div
         ref={boxRef}
         className={cls('box persona', b.selected && 'is-selected', drop.over && 'is-drop-target')}
@@ -115,6 +122,16 @@ function PersonaRow(props: { persona: Persona; index: number; hasDivider: boolea
             style={{ ...b.text, fontSize: 13, fontWeight: 400, opacity: 0.8 }}
           />
         </div>
+        <button
+          className={cls('icon-btn persona-follow-btn no-export', mine && 'is-on')}
+          style={mine ? { color: shown(accent, 'ink') } : undefined}
+          title={followLabel}
+          aria-label={followLabel}
+          aria-pressed={mine}
+          onClick={() => setMapAs(mine ? null : persona.id)}
+        >
+          <EyeIcon />
+        </button>
         <button
           className={cls('icon-btn persona-needs-btn no-export', persona.showNeeds && 'is-on')}
           style={persona.showNeeds ? { color: accent } : undefined}
@@ -161,9 +178,9 @@ function PersonaRow(props: { persona: Persona; index: number; hasDivider: boolea
         </div>
       </div>
       {steps.flatMap((s) =>
-        s.slots.map((slot) => (
-          <ActivityCell key={slot} personaId={persona.id} personaColor={persona.color} stepId={s.id} slotId={slot} />
-        )),
+        follow?.folded.has(s.id)
+          ? [<FoldedCell key={s.id} stepId={s.id} className="cell" />]
+          : s.slots.map((slot) => <ActivityCell key={slot} personaId={persona.id} personaColor={persona.color} stepId={s.id} slotId={slot} />),
       )}
       <div />
     </div>
@@ -208,6 +225,7 @@ function ActivityCell(props: { personaId: Id; personaColor: number; stepId: Id; 
   const { personaId, slotId, stepId } = props;
   const key = ops.activityKey(personaId, slotId);
   const act = useMap((m) => m.activities[key]);
+  const follow = useFollow();
   // Keys of the extra cards (alternatives) under the main one, top to bottom.
   const altKeys = useMap((m) => ops.cellCardKeys(m.activities, key).slice(1).join('|'));
   const alts = altKeys ? altKeys.split('|') : [];
@@ -226,6 +244,9 @@ function ActivityCell(props: { personaId: Id; personaColor: number; stepId: Id; 
     });
     focusLater(`act:${id}`);
   };
+
+  // Seen as another persona, the rest hidden: only their relays are left of this row.
+  if (follow?.hide && follow.as !== personaId) return <RelayCell {...props} />;
 
   return (
     <div className={cls('cell', drop.over && 'is-drop-target', alts.length > 0 && 'has-alt', alts.length > 1 && 'has-alts')} data-step={stepId} data-persona={personaId} data-slot={slotId} {...drop.props}>
@@ -252,14 +273,30 @@ function ActivityCell(props: { personaId: Id; personaColor: number; stepId: Id; 
   );
 }
 
+/** A cell of another persona while the rest is hidden: the cards tied to those of the persona followed. */
+function RelayCell(props: { personaId: Id; personaColor: number; stepId: Id; slotId: Id }) {
+  const { personaId, slotId, stepId } = props;
+  const follow = useFollow();
+  const cell = ops.activityKey(personaId, slotId);
+  const joined = useMap((m) => ops.cellCardKeys(m.activities, cell).filter((k) => follow?.kept.has(m.activities[k].id)).join('|'));
+  const keys = joined ? joined.split('|') : [];
+  return (
+    <div className={cls('cell', keys.length > 1 && 'has-alt', keys.length > 2 && 'has-alts')} data-step={stepId} data-persona={personaId} data-slot={slotId}>
+      {keys.map((k, i) => (
+        <AltCard key={k} {...props} activityKey={k} last={i === keys.length - 1} first={i === 0} />
+      ))}
+    </div>
+  );
+}
+
 /** An extra card sharing a cell, with the word ("or"…) above it. */
-function AltCard(props: { personaId: Id; personaColor: number; stepId: Id; slotId: Id; activityKey: string; last: boolean }) {
-  const { activityKey, last, ...rest } = props;
+function AltCard(props: { personaId: Id; personaColor: number; stepId: Id; slotId: Id; activityKey: string; last: boolean; first?: boolean }) {
+  const { activityKey, last, first, ...rest } = props;
   const alt = useMap((m) => m.activities[activityKey]);
   if (!alt) return null;
   return (
     <>
-      <JoinerInput activityKey={activityKey} joiner={alt.joiner} />
+      {!first && <JoinerInput activityKey={activityKey} joiner={alt.joiner} />}
       <ActivityCard {...rest} activityKey={activityKey} activityId={alt.id} choice={alt.kind === 'choice'} text={alt.text} tags={alt.tags ?? []} note={alt.note ?? ''} noteResolved={Boolean(alt.noteResolved)} canAddAlt={last} />
     </>
   );
@@ -298,6 +335,8 @@ function ActivityCard(props: {
   const dimmed = tagFilter.length > 0 && !tags.some((tag) => tagFilter.includes(tag.toLowerCase()));
   const diff = useMapDiff();
   const change = diff?.changes[activityId];
+  const follow = useFollow();
+  const relay = follow?.relays.has(activityId);
 
   const addRight = () => {
     let id: string | null = null;
@@ -337,7 +376,7 @@ function ActivityCard(props: {
   return (
     <div
       ref={cardRef}
-      className={cls('box card', choice && 'card-choice', b.selected && 'is-selected', dimmed && 'is-dimmed', change && `diff-${change}`)}
+      className={cls('box card', choice && 'card-choice', b.selected && 'is-selected', dimmed && 'is-dimmed', follow && !follow.kept.has(activityId) && 'is-other', change && `diff-${change}`)}
       data-act={activityId}
       style={{
         ...b.box,
@@ -382,6 +421,7 @@ function ActivityCard(props: {
         onColor={(tag, i) => apply((d) => ops.setTagColor(d, tag, i))}
         uses={(tag) => ops.tagUses(activeMap(useStore.getState()), tag)}
       />
+      {relay && <span className="relay-tag no-export">↔ {t('map.as.relay')}</span>}
       {change && diff?.before[activityId] !== undefined && <BeforeText text={diff.before[activityId]} />}
       <span
         className="grip grip-card card-btn no-export"
@@ -483,6 +523,10 @@ function LinksLayer({ container }: { container: HTMLDivElement | null }) {
   const structure = useMap((m) =>
     [m.steps.map((st) => st.slots.join(',')).join('|'), m.personas.map((p) => p.id).join(','), Object.keys(m.activities).sort().join(','), m.dividers.map((d) => `${d.id}>${d.after}`).join(','), String(m.storyboard)].join('/'),
   );
+  const follow = useFollow();
+  const followKey = follow?.key ?? '';
+  // Seen as a persona, the arrows that don't touch their cards step back.
+  const aside = (p: Drawn) => !!follow && !(follow.kept.has(p.from) && follow.kept.has(p.to) && !(follow.relays.has(p.from) && follow.relays.has(p.to)));
   const sel = useStore((s) => s.sel);
   const select = useStore((s) => s.select);
   const [drawn, setDrawn] = useState<Drawn[]>([]);
@@ -560,7 +604,7 @@ function LinksLayer({ container }: { container: HTMLDivElement | null }) {
     ro.observe(container);
     container.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => ro.observe(el));
     return () => ro.disconnect();
-  }, [links, structure, container]);
+  }, [links, structure, followKey, container]);
 
   return (
     <>
@@ -575,7 +619,7 @@ function LinksLayer({ container }: { container: HTMLDivElement | null }) {
         {drawn.map((p) => {
           const selected = sel === `link:${p.id}`;
           return (
-            <g key={p.id} data-link-steps={p.steps} className={cls(focusing && (focused.has(p.id) ? 'is-focus' : 'is-faded'))}>
+            <g key={p.id} data-link-steps={p.steps} className={cls(follow && (aside(p) ? 'is-aside' : 'is-followed'), focusing && (focused.has(p.id) ? 'is-focus' : 'is-faded'))}>
               <path d={p.d} className="link-halo" fill="none" stroke={selected ? '#C9D5F6' : '#FFFFFF'} style={{ stroke: selected ? 'var(--link-halo-on)' : 'var(--link-halo)' }} strokeWidth={selected ? 8 : 5} strokeLinecap="round" />
               <path
                 d={p.d}
@@ -601,7 +645,7 @@ function LinksLayer({ container }: { container: HTMLDivElement | null }) {
           <button
             key={p.id}
             data-link-steps={p.steps}
-            className={cls('link-label', sel === `link:${p.id}` && 'is-selected', focusing && (focused.has(p.id) ? 'is-focus' : 'is-faded'))}
+            className={cls('link-label', follow && (aside(p) ? 'is-aside' : 'is-followed'), sel === `link:${p.id}` && 'is-selected', focusing && (focused.has(p.id) ? 'is-focus' : 'is-faded'))}
             style={{ left: p.mid.x, top: p.mid.y, color: shown(p.color, 'line'), borderColor: shown(p.color, 'line') }}
             onClick={() => select(`link:${p.id}`)}
           >

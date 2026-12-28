@@ -10,17 +10,19 @@ import { shown } from '../lib/shownColor';
 import { useFitText } from './useFitText';
 import { CheckIcon, CloseIcon } from './Icons';
 import { cls } from './cls';
+import { FoldedCell, useFollow } from './MapFollow';
 
 /** The needs and frustrations of a persona, under each step, right below their row. */
 export function NeedsRow({ persona }: { persona: Persona }) {
   const t = useT();
+  const follow = useFollow();
   const steps = useMap((m) => m.steps);
   const custom = useMap((m) => m.styles[`persona:${persona.id}`]);
   const apply = useStore((s) => s.apply);
   const { accent } = personaAccent(persona.color, custom);
   const name = persona.name || t('doc.unnamed');
   return (
-    <div className="grid-row needs-row" data-needs={persona.id}>
+    <div className={cls('grid-row needs-row', follow && follow.as !== persona.id && 'is-other')} data-needs={persona.id}>
       <div className="needs-head" style={{ borderColor: shown(accent, 'line') }}>
         <span className="eyebrow needs-title" style={{ color: shown(accent, 'ink') }}>
           {t('needs.title')}
@@ -31,9 +33,7 @@ export function NeedsRow({ persona }: { persona: Persona }) {
           {t('needs.hideShort')}
         </button>
       </div>
-      {steps.map((s) => (
-        <NeedsCell key={s.id} persona={persona} name={name} step={s} />
-      ))}
+      {steps.map((s) => (follow?.folded.has(s.id) ? <FoldedCell key={s.id} stepId={s.id} /> : <NeedsCell key={s.id} persona={persona} name={name} step={s} />))}
       <div />
     </div>
   );

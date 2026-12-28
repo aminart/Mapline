@@ -62,10 +62,10 @@ export function sitemapPlan(project: Project, sitemap: Sitemap, folded: Record<I
 export function shownAs(
   project: Project,
   sitemap: Sitemap,
-  st: { presentStep: number | null; folded: Record<Id, true>; sitemapAs: Id | null; sitemapAsMode: 'dim' | 'hide'; sitemapExporting: boolean },
+  st: { presentStep: number | null; folded: Record<Id, true>; sitemapAs: Id | null; sitemapAsMode: 'dim' | 'hide'; exporting: boolean },
 ): { as: Id | null; hide: boolean } {
   const as = knownAs(project, st.sitemapAs);
-  if (st.presentStep === null) return { as, hide: st.sitemapExporting || st.sitemapAsMode === 'hide' };
+  if (st.presentStep === null) return { as, hide: st.exporting || st.sitemapAsMode === 'hide' };
   if (st.presentStep < 0) return { as: presentPersonas(project, sitemap).length ? null : as, hide: true };
   const part = sitemapPlan(project, sitemap, st.folded, st.sitemapAs)[st.presentStep];
   return { as: part?.as ?? null, hide: true };

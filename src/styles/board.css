@@ -1024,10 +1024,19 @@
   left: 15px;
   bottom: 10px;
 }
+/* Just above it. */
+.persona-follow-btn {
+  position: absolute;
+  left: 15px;
+  bottom: 38px;
+}
+.persona-follow-btn:not(.is-on),
 .persona-needs-btn:not(.is-on) {
   opacity: 0;
   transition: opacity 0.15s;
 }
+.persona:hover .persona-follow-btn,
+.persona-follow-btn:focus-visible,
 .persona:hover .persona-needs-btn,
 .persona-needs-btn:focus-visible {
   opacity: 1;

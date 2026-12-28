@@ -15,9 +15,11 @@ import { CloseIcon, CropIcon, FitContainIcon, FitCoverIcon, ImageIcon } from './
 import { ACTIVITY_COL } from './layout';
 import { cls } from './cls';
 import { FitText } from './FitText';
+import { FoldedCell, useFollow } from './MapFollow';
 
 export function StoryboardRow() {
   const t = useT();
+  const follow = useFollow();
   const steps = useMap((m) => m.steps);
   const format = useMap((m) => m.sceneFormat);
   const apply = useStore((s) => s.apply);
@@ -39,9 +41,7 @@ export function StoryboardRow() {
           {t('sb.hide')}
         </button>
       </div>
-      {steps.map((s) => (
-        <SceneCell key={s.id} step={s} format={format} />
-      ))}
+      {steps.map((s) => (follow?.folded.has(s.id) ? <FoldedCell key={s.id} stepId={s.id} /> : <SceneCell key={s.id} step={s} format={format} />))}
       <div />
     </div>
   );

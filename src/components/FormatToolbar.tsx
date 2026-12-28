@@ -9,6 +9,7 @@ import { BORDER_SWATCHES, FILL_SWATCHES, TAG_PALETTE, TEXT_SWATCHES, resolveStyl
 import { useEffect, useRef } from 'react';
 import { CloseIcon, TagIcon } from './Icons';
 import { cls } from './cls';
+import { MapAsMenu } from './MapFollow';
 import { TargetButton } from './StateBar';
 import { ArrowControls, ColorMenu, KindMenu, ResetButton, SelectMenu, StoryboardToggle, TextStyleControls, ToolModes } from './ToolControls';
 import { shown } from '../lib/shownColor';
@@ -26,6 +27,7 @@ export function FormatToolbar() {
       <ToolModes />
       <StoryboardToggle on={storyboard} set={(on) => apply((d) => ({ ...d, storyboard: on }))} />
       <MapTagManager />
+      <MapAsMenu />
       <div className="divider" />
       {tool === 'link' && !selIsLink ? (
         <span className="hint">

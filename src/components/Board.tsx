@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { askConfirm } from '../lib/confirm';
-import { createRef, useRef, type CSSProperties } from 'react';
-import { t as translate, useMap, useStore, useT } from '../store';
+import { createRef, useEffect, useRef, type CSSProperties } from 'react';
+import { activeMap, t as translate, useMap, useStore, useT } from '../store';
 import * as ops from '../model/ops';
 import type { Blueprint, FlowSource, Id, Phase, Step } from '../model/types';
 import { useBox } from './useBox';
@@ -15,23 +15,34 @@ import { TextRows } from './InfoRow';
 import { FlowLinks } from './FlowLinks';
 import { flowsDetailing } from '../model/links';
 import { FitText } from './FitText';
+import { FollowProvider, stepSpan, useFollow, type Follow } from './MapFollow';
 import { PersonaGrid, TagSuggestions } from './PersonaGrid';
 import { cls } from './cls';
-import { ACTIVITY_COL, END_COL, GAP, PERSONA_COL, ROW_GAP } from './layout';
+import { ACTIVITY_COL, END_COL, FOLD_COL, GAP, PERSONA_COL, ROW_GAP } from './layout';
 
 
 /** The board element, used for PNG export. */
 export const boardRef = createRef<HTMLDivElement>();
 
 export function Board() {
+  return (
+    <FollowProvider>
+      <BoardContent />
+    </FollowProvider>
+  );
+}
+
+function BoardContent() {
   const t = useT();
   const steps = useMap((m) => m.steps);
   const storyboard = useMap((m) => m.storyboard);
   const zoom = useStore((s) => s.zoom);
   const presenting = useStore((s) => s.presentStep !== null);
   const apply = useStore((s) => s.apply);
-  const nCols = steps.reduce((n, s) => n + s.slots.length, 0);
-  const cols = `${PERSONA_COL}px${nCols ? ` repeat(${nCols}, ${ACTIVITY_COL}px)` : ''} ${END_COL}px`;
+  const follow = useFollow();
+  useShowPending(follow);
+  // Following a persona, a folded step is one narrow column.
+  const cols = [PERSONA_COL, ...steps.flatMap((s) => (follow?.folded.has(s.id) ? [FOLD_COL] : s.slots.map(() => ACTIVITY_COL))), END_COL].map((w) => `${w}px`).join(' ');
 
   return (
     <div className="board-zoom" style={{ zoom } as CSSProperties}>
@@ -44,15 +55,38 @@ export function Board() {
         <PersonaGrid />
         <TagSuggestions />
         {/* Right under the last persona, above the free text rows. */}
-        <div className="grid-row no-export">
-          <button className="add-dashed add-persona" onClick={() => apply(ops.addPersona)}>
-            <PlusIcon /> {t('board.addPersona')}
-          </button>
-        </div>
+        {!follow?.hide && (
+          <div className="grid-row no-export">
+            <button className="add-dashed add-persona" onClick={() => apply(ops.addPersona)}>
+              <PlusIcon /> {t('board.addPersona')}
+            </button>
+          </div>
+        )}
         <TextRows />
       </div>
     </div>
   );
+}
+
+/**
+ * A box asked for while out of sight (a comment's card, a step just added)
+ * brings back what hides it: everyone, or the folded steps.
+ */
+function useShowPending(follow: Follow | null) {
+  const pending = useStore((s) => s.pendingFocus);
+  useEffect(() => {
+    if (!follow || !pending) return;
+    const s = useStore.getState();
+    const map = activeMap(s);
+    const [kind, id] = pending.split(':');
+    if (kind === 'act' && !follow.kept.has(id)) {
+      const slot = ops.activityKeyOf(map, id)?.split(':')[1];
+      const step = map.steps.find((st) => slot && st.slots.includes(slot));
+      if (step && (follow.hide || follow.folded.has(step.id))) useStore.setState({ mapAs: null });
+    } else if ((kind === 'step' && follow.folded.has(id)) || (kind === 'phase' && follow.folded.size > 0)) {
+      useStore.setState({ mapAsFold: false });
+    }
+  }, [follow, pending]);
 }
 
 function Objective() {
@@ -85,6 +119,7 @@ function PhaseRow() {
   // Phases and steps only: typing in a card doesn't redraw the row.
   const rawPhases = useMap((m) => m.phases);
   const steps = useMap((m) => m.steps);
+  const follow = useFollow();
   const doc = { phases: rawPhases, steps };
   const apply = useStore((s) => s.apply);
   const focusLater = useStore((s) => s.focusLater);
@@ -104,8 +139,12 @@ function PhaseRow() {
       <div className="row-label">{t('board.phases')}</div>
       {phases.map((p, k) => {
         let span = 0;
-        for (let i = cursor; i < cursor + p.span; i++) span += doc.steps[i]?.slots.length ?? 0;
+        const under = doc.steps.slice(cursor, cursor + p.span);
+        for (const s of under) span += stepSpan(s, follow);
         cursor += p.span;
+        if (under.length > 0 && under.every((s) => follow?.folded.has(s.id))) {
+          return <div key={p.id} className="phase is-folded" title={p.title} style={{ gridColumn: `span ${span}` }} />;
+        }
         return (
           <PhaseBox
             key={p.id}
@@ -190,6 +229,7 @@ function PhaseBox(props: { phase: Phase; index: number; span: number; isLast: bo
 
 function StepRow() {
   const t = useT();
+  const follow = useFollow();
   const steps = useMap((m) => m.steps);
   const apply = useStore((s) => s.apply);
   const focusLater = useStore((s) => s.focusLater);
@@ -205,13 +245,25 @@ function StepRow() {
   return (
     <div className="grid-row step-row">
       <div className="row-label row-label-end">{t('board.axes')}</div>
-      {steps.map((s, i) => (
-        <StepHeader key={s.id} step={s} index={i} onInsertBefore={() => insertAt(i)} />
-      ))}
+      {steps.map((s, i) => (follow?.folded.has(s.id) ? <FoldedStep key={s.id} step={s} index={i} /> : <StepHeader key={s.id} step={s} index={i} onInsertBefore={() => insertAt(i)} />))}
       <button className="add-dashed add-step no-export" onClick={() => insertAt(steps.length)}>
         <PlusIcon size={18} /> {t('board.addStep')}
       </button>
     </div>
+  );
+}
+
+/** A step the persona followed isn't in: its number, its name on its side; a click unfolds them all. */
+function FoldedStep({ step, index }: { step: Step; index: number }) {
+  const t = useT();
+  const setFold = useStore((s) => s.setMapAsFold);
+  const label = t('map.as.unfold', { n: index + 1, name: step.title || t('doc.unnamed') });
+  return (
+    <button className="step is-folded" data-step={step.id} title={label} aria-label={label} onClick={() => setFold(false)}>
+      <span className="step-num">{index + 1}</span>
+      {/* Left out of pictures: engines don't all draw text on its side alike. */}
+      <span className="fold-name no-export">{step.title}</span>
+    </button>
   );
 }
 

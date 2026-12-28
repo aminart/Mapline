@@ -1,0 +1,106 @@
+/* Mapline Copyright (C) 2026 Albane Minart
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Following a persona on a map (« Voir comme ») */
+
+.follow-bar {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 5px 16px;
+  background: color-mix(in srgb, var(--as-color, var(--accent)) 10%, var(--surface));
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+}
+.follow-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* The other rows step back; what is hovered or being edited comes forward, still editable. */
+.card.is-other,
+.is-other .persona,
+.is-other .ghost,
+.needs-row.is-other {
+  opacity: 0.28;
+  transition: opacity 0.15s;
+}
+.is-other.has-relay .persona {
+  opacity: 0.75;
+}
+.card.is-other:hover,
+.card.is-other:focus-within,
+.card.is-other.is-selected,
+.is-other .persona:hover,
+.is-other .persona:focus-within,
+.is-other .ghost:hover,
+.is-other .ghost:focus-visible,
+.needs-row.is-other:hover,
+.needs-row.is-other:focus-within {
+  opacity: 1;
+}
+.links:not(.is-focusing) g.is-aside:not(:hover),
+.link-label.is-aside:not(:hover):not(.is-focus) {
+  opacity: 0.12;
+}
+.links:not(.is-focusing) g.is-followed,
+.link-label.is-followed:not(.is-faded) {
+  opacity: 1;
+}
+.relay-tag {
+  align-self: flex-start;
+  margin: 0 8px 7px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.board.is-exporting .relay-tag,
+.board.is-exporting .fold-name {
+  display: none;
+}
+
+/* Steps the persona isn't in, folded into a narrow column. */
+.phase.is-folded,
+.step.is-folded,
+.fold-cell {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--line-soft);
+}
+.fold-cell {
+  opacity: 0.55;
+}
+.step.is-folded {
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0 8px;
+  overflow: hidden;
+}
+.step.is-folded:hover {
+  background: var(--accent-soft);
+}
+.fold-name {
+  /* Never makes the row of steps taller. */
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 11px;
+}
+.export-followed {
+  margin: 0;
+}
