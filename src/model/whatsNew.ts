@@ -26,6 +26,36 @@ export interface ReleaseNotes {
  */
 export const RELEASE_NOTES: ReleaseNotes[] = [
   {
+    version: '1.16.0',
+    summary: {
+      fr: 'Suivre un persona sur la map, une présentation HTML dynamique refaite, et les logiciels distingués des personnes.',
+      en: 'Follow a persona on the map, a redesigned dynamic HTML presentation, and software told apart from people.',
+    },
+    items: [
+      {
+        title: { fr: 'Voir comme un persona sur la map', en: 'View the map as a persona' },
+        text: {
+          fr: 'Menu « Voir comme » ou l’œil au survol d’un persona : les autres lignes sont grisées ou masquées, les relais gardés, les étapes sans lui repliées. La présentation et les exports suivent ce choix.',
+          en: '“View as” menu or the eye when hovering a persona: the other rows are greyed out or hidden, handovers kept, steps without them folded. Presentation and exports follow this choice.',
+        },
+      },
+      {
+        title: { fr: 'Présentation HTML dynamique', en: 'Dynamic HTML presentation' },
+        text: {
+          fr: 'Nouvel accueil (avec qui partir, ou la map, un flow, une arborescence), recherche, reprise là où l’on en était, irritants et besoins à afficher ou masquer. Seuls les personas des onglets exportés partent dans le fichier.',
+          en: 'New home screen (who to go with, or the map, a flow, a sitemap), search, resume where you left off, pain points and needs to show or hide. Only the personas of the exported tabs go into the file.',
+        },
+      },
+      {
+        title: { fr: 'Logiciels et systèmes', en: 'Software and systems' },
+        text: {
+          fr: 'Menu « Type de persona » : un logiciel ou un système a un avatar en carré arrondi, une personne garde le rond.',
+          en: '“Persona type” menu: software or a system gets a rounded-square avatar, a person keeps the circle.',
+        },
+      },
+    ],
+  },
+  {
     version: '1.15.1',
     summary: {
       fr: 'Présentation HTML dynamique : on zoome sur les écrans, et on choisit les réponses d’un flow avec ↑ ↓.',
