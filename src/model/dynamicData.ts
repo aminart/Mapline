@@ -183,6 +183,35 @@ export function toldApart(color: string, taken: string[]): string {
   return out;
 }
 
+/** The personas the documents `docs` name: rows of a map, cards of a flow, screens of a sitemap, a sheet's, those of a links page. */
+function usedPersonas(project: Project, docs: ProjectDoc[]): Set<Id> {
+  const used = new Set<Id>();
+  const add = (ids: Iterable<Id> | undefined) => {
+    for (const id of ids ?? []) used.add(id);
+  };
+  const screens = (all: Screen[]) => {
+    for (const s of all) {
+      add(s.personaIds);
+      add(Object.keys(s.noteBy ?? {}));
+      screens(s.children);
+    }
+  };
+  for (const d of docs) {
+    if (d.kind === 'mission-map') add(d.map.personas.map((p) => p.id));
+    else if (d.kind === 'flow') {
+      add(flowPersonas(d.flow));
+      for (const n of d.flow.nodes) add(n.personaIds);
+    } else if (d.kind === 'sitemap') {
+      screens(d.sitemap.roots);
+      screens(d.sitemap.globals);
+      add(d.sitemap.presentAs);
+    } else if (d.kind === 'persona') {
+      used.add(linkedPersona(project, d.sheet)?.persona.id ?? d.id);
+    } else if (d.kind === 'persona-links') add(liveNodes(project, d.links).map(({ info }) => info.ref.id));
+  }
+  return used;
+}
+
 /** The project as the dynamic presentation shows it: the documents `docIds`, named by `label`. */
 export function dynamicData(project: Project, docIds: Id[], opts: { title: string; label: (doc: ProjectDoc) => string; unnamed: string; storyboard?: boolean; info?: boolean; infoTitle?: string }): DynProject {
   const docs = project.docs.filter((d) => docIds.includes(d.id));
@@ -196,7 +225,9 @@ export function dynamicData(project: Project, docIds: Id[], opts: { title: strin
     personAt.set(id, people.length);
     people.push({ name, role: p.role.trim(), initials: initials(name), color: toldApart(lightened(p.color), people.map((q) => q.color)), ...(photo ? { photo } : {}), ...(p.system ? { system: true as const } : {}) });
   };
-  for (const p of sitemapPersonas(project)) addPerson(p.id, p);
+  // Only the personas of the documents exported: the others' names, roles and photos stay out of the file.
+  const used = usedPersonas(project, docs);
+  for (const p of sitemapPersonas(project)) if (used.has(p.id)) addPerson(p.id, p);
   const indexes = (ids: Id[] | undefined) => (ids ?? []).flatMap((id) => personAt.get(id) ?? []);
 
   const flowsOf = (mapId: Id, kind: 'phase' | 'step', id: Id) => docs.flatMap((d, i) => (d.kind === 'flow' && d.flow.source?.docId === mapId && d.flow.source.kind === kind && d.flow.source.id === id ? [i] : []));
@@ -224,7 +255,8 @@ export function dynamicData(project: Project, docIds: Id[], opts: { title: strin
     }
     const drawn = new Set(cards.map((c) => c.id));
     const needs: DynMap['needs'] = {};
-    for (const persona of map.personas) {
+    // Only what the map shows: a persona's needs and pains stay in the app while their row is hidden.
+    for (const persona of map.personas.filter((p) => p.showNeeds)) {
       map.steps.forEach((step, s) => {
         const n = map.needs?.[needsKey(persona.id, step.id)];
         const item = { needs: lines(n?.needs), pains: lines(n?.pains) };

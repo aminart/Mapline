@@ -266,10 +266,13 @@ function useMap(k) {
   hot = null;
   doorsFor = '';
   lent = false;
-  shelf = `voyage:${data.title}:${M.name}`;
+  shelf = shelfOf(data.title, M.name);
   kept = null;
   try {
-    kept = localStorage.getItem(shelf);
+    // Kept by earlier exports, names in clear: let go of it.
+    localStorage.removeItem(`voyage:${data.title}:${M.name}`);
+    const text = localStorage.getItem(shelf);
+    kept = text ? unshelved(text) : null;
   } catch {
     /* storage refused: the way back only lasts for this visit */
   }
